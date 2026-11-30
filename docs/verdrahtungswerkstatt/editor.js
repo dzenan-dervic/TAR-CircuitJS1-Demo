@@ -2252,7 +2252,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
   function currentDotAdvance(current,elapsedMs){
     const advance=Math.min(ctx.config.DOT_ADD_MAX,Math.abs(current)*ctx.config.DOT_BASE_MULT*ctx.config.DOT_SPEED);
     const speed=ctx.state.currentSpeed/100;
-    const boost=1+Math.max(0,speed-.25)*2/3;
+    const boost=1+.8*Math.max(0,speed-.25)/.75;
     return advance*speed*boost*(elapsedMs/(1000/60));
   }
   function setCurrentSpeed(value){

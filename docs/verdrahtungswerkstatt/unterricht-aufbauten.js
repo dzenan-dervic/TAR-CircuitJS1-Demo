@@ -39,7 +39,6 @@ function single(title, socket) {
 }
 
 function importedChangeover(title) {
-  // Der importierte Aufbau speist S1 direkt und verdrahtet an ST1 nur N und PE.
   const b = board(title,'Betrieb einschalten. Jede der Wippen schaltet E1 um.',0);
   b.part('S1','changeover',554,190,{selection:1});
   b.part('S2','changeover',890,190,{selection:0});
@@ -50,6 +49,7 @@ function importedChangeover(title) {
   b.wire('U1.N','ST1.N',neutral);
   b.wire('U1.PE','ST1.PE','pe');
   b.wire('U1.L1','S1.L');
+  b.wire('ST1.L','U1.L1');
   return b.project;
 }
 

@@ -1,6 +1,6 @@
 // Projekte, Wiederherstellung und Undo verwenden dasselbe gespeicherte Datenformat.
 import {schuetzExamples} from './schuetztechnik.js?v=20261125schuetzexport1';
-import {wiringExamples} from './unterricht-aufbauten.js?v=inst05';
+import {wiringExamples} from './unterricht-aufbauten.js?v=inst05-st1';
 
 import {referenceCircuits} from '../schuetz-katalog.js';
 
