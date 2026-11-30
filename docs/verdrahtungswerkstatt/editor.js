@@ -2252,8 +2252,10 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
   function currentDotAdvance(current,elapsedMs){
     const advance=Math.min(ctx.config.DOT_ADD_MAX,Math.abs(current)*ctx.config.DOT_BASE_MULT*ctx.config.DOT_SPEED);
     const speed=ctx.state.currentSpeed/100;
-    const boost=1+.8*Math.max(0,speed-.25)/.75;
-    return advance*speed*boost*(elapsedMs/(1000/60));
+    const boost=1+4.4*Math.max(0,speed-.25)/.75;
+    const distance=advance*speed*boost*(elapsedMs/(1000/60));
+    // Weniger als ein halber Punktabstand pro Bild hält die Bewegung erkennbar.
+    return Math.min(distance,ctx.config.DOT_SP*.45);
   }
   function setCurrentSpeed(value){
     const n=Number(value);
