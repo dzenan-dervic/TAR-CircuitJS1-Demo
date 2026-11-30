@@ -2313,7 +2313,8 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       const display=ctx.services.editor.displayWireCurrent(w,snap),cur=display.current;
       if(!display.active){ctx.state.dotPos[i]=0;return;}
       if(running){
-        ctx.state.dotPos[i]=(ctx.state.dotPos[i]||0)+ctx.services.editor.currentDotAdvance(cur,elapsed)*(display.ac&&cur<0?-1:1);
+        // Die Punkte zeigen den Betrag des Stroms. Bei AC würde der Richtungswechsel pro Halbwelle die sichtbare Bewegung aufheben.
+        ctx.state.dotPos[i]=(ctx.state.dotPos[i]||0)+ctx.services.editor.currentDotAdvance(cur,elapsed);
       }
       const path=ctx.dom.svg.querySelector('.wire-line[data-wire="'+i+'"]');
       if(!path||typeof path.getTotalLength!=='function')return;

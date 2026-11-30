@@ -13,7 +13,7 @@ function board(title, instruction, poles = 1, ratedCurrent = poles === 1 ? 16 : 
   const part = (id, type, x, y, options = {}) => modules.push({id, type, x, y, ...options});
   const wire = (a, b, color = line) => wires.push({a, b, color});
   part('U1', 'mains', 56, 190, {voltage:400});
-  part('F1', 'breaker', 390, 190, {poles, ratedCurrent, characteristic:poles === 3 ? 'D' : 'B', protectionOn:true});
+  if (poles > 0) part('F1', 'breaker', 390, 190, {poles, ratedCurrent, characteristic:poles === 3 ? 'D' : 'B', protectionOn:true});
   for (let i = 0; i < poles; i++) wire('U1.L' + (i + 1), 'F1.' + (i * 2 + 1), phases[i]);
   return {part, wire, project:{modules, wires, powered:false}};
 }
@@ -35,6 +35,21 @@ function single(title, socket) {
   b.wire('F1.2','Q1.13');
   load(b,'E1','lamp',930,200,'Q1.14');
   if (socket) load(b,'X1','socket',650,640,'F1.2');
+  return b.project;
+}
+
+function importedChangeover(title) {
+  // Der importierte Aufbau speist S1 direkt und verdrahtet an ST1 nur N und PE.
+  const b = board(title,'Betrieb einschalten. Jede der Wippen schaltet E1 um.',0);
+  b.part('S1','changeover',554,190,{selection:1});
+  b.part('S2','changeover',890,190,{selection:0});
+  b.wire('S1.1','S2.2',travellers[0]);
+  b.wire('S1.2','S2.1',travellers[1]);
+  load(b,'E1','lamp',1170,200,'S2.L');
+  b.part('ST1','socket',646,774);
+  b.wire('U1.N','ST1.N',neutral);
+  b.wire('U1.PE','ST1.PE','pe');
+  b.wire('U1.L1','S1.L');
   return b.project;
 }
 
@@ -163,7 +178,7 @@ export const wiringExamples = [
   ['inst-01','INST-01 · Installationsverdrahtung im Kinderzimmer',title => single(title,true)],
   ['inst-02','INST-02 · Ausschaltung (aufgelöst)',title => single(title,false)],
   ['inst-03','INST-03 · Ausschaltung (zusammenhängend)',title => single(title,true)],
-  ['inst-05','INST-05 · Wechselschaltung',title => changeover(title,'regular')],
+  ['inst-05','INST-05 · Wechselschaltung',importedChangeover],
   ['inst-05-plan','INST-05 · Wechselschaltung (Installationsschaltplan)',title => changeover(title,'regular')],
   ['inst-06','INST-06 · Sparwechselschaltung',title => changeover(title,'economy')],
   ['inst-06-plan','INST-06 · Sparwechselschaltung (Installationsschaltplan)',title => changeover(title,'economy')],
