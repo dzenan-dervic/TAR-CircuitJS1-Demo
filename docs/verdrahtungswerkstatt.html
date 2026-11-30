@@ -108,7 +108,7 @@
       <div class="current-display" id="currentDisplay" role="group" aria-label="Stromanzeige und Animation">
         <button class="ui-btn" id="showCurrent" aria-pressed="false" aria-expanded="false" aria-controls="currentSpeedControl" title="Stromanzeige einschalten und Tempo einstellen"><svg class="visibility-icon" viewBox="0 0 16 16" aria-hidden="true"><path class="eye-shape" d="M1.1 8s2.4-4.3 6.9-4.3S14.9 8 14.9 8s-2.4 4.3-6.9 4.3S1.1 8 1.1 8Z"/><circle class="eye-pupil" cx="8" cy="8" r="1.8"/><path class="eye-slash" d="M2.1 13.9 13.9 2.1"/></svg><span>Strom</span></button>
         <div class="current-speed" id="currentSpeedControl" aria-hidden="true" inert>
-          <label class="current-speed-body" title="Nur die Stromanimation verlangsamen; Simulation und Zeitrelais bleiben unverändert."><span>Tempo</span><input id="currentSpeed" type="range" min="5" max="100" step="5" value="25" aria-label="Geschwindigkeit der Stromanimation" aria-valuetext="25 Prozent" disabled><output id="currentSpeedValue" for="currentSpeed">25 %</output></label>
+          <label class="current-speed-body" title="Tempo der Strompunkte einstellen"><span>Tempo</span><input id="currentSpeed" type="range" min="5" max="100" step="5" value="25" aria-label="Geschwindigkeit der Stromanimation" aria-valuetext="25 Prozent" disabled><output id="currentSpeedValue" for="currentSpeed">25 %</output></label>
         </div>
       </div>
     </div>
@@ -222,7 +222,7 @@
   </div>
 </div>
 <script type="application/json" id="saved-state">null</script>
-<script type="module" src="verdrahtungswerkstatt/start.js?v=stromtempo-inst05"></script>
+<script type="module" src="verdrahtungswerkstatt/start.js?v=stromtempo2"></script>
 
 </body>
 </html>
