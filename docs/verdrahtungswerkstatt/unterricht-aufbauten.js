@@ -43,19 +43,19 @@ function changeover(title, arrangement) {
   const economy = arrangement === 'economy';
   const b = board(title,'Betrieb einschalten. Jede der Wippen schaltet E1 um.');
   b.part('S1','changeover',610,190,{selection:0});
-  b.part('S2',cross?'crossover':'changeover',890,190,{selection:0});
+  b.part('S2',cross?'crossover':'changeover',890,190,{selection:cross ? 0 : 1});
   const last = cross ? 'S3' : 'S2';
   if (cross) b.part('S3','changeover',1170,190,{selection:0});
   if (economy) {
     b.wire('F1.2','S1.1');
-    b.wire('S1.1','S2.1');
+    b.wire('S1.1','S2.2');
     b.wire('S1.L','S2.L',travellers[0]);
-    b.wire('S1.2','S2.2',travellers[1]);
-    load(b,'E1','lamp',1170,200,'S2.2');
+    b.wire('S1.2','S2.1',travellers[1]);
+    load(b,'E1','lamp',1170,200,'S2.1');
   } else {
     b.wire('F1.2','S1.L');
-    b.wire('S1.1','S2.1',travellers[0]);
-    b.wire('S1.2','S2.2',travellers[1]);
+    b.wire('S1.1',cross?'S2.1':'S2.2',travellers[0]);
+    b.wire('S1.2',cross?'S2.2':'S2.1',travellers[1]);
     if (cross) {
       b.wire('S2.3','S3.1',travellers[0]);
       b.wire('S2.4','S3.2',travellers[1]);

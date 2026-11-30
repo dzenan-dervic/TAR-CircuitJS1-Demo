@@ -12,7 +12,7 @@ const workloads=[
 
   {id:'pump',label:'Pumpen-HMI',url:'egt-hmi-pumpe.html?example=1&test=benchmark'},
 
-  {id:'workshop',label:'Verdrahtungswerkstatt',url:'verdrahtungswerkstatt.html?test=benchmark'}
+  {id:'workshop',label:'Verdrahtungswerkstatt',url:'verdrahtungswerkstatt.html?schaltung=inst-05&test=benchmark'}
 
 ];
 
@@ -194,7 +194,7 @@ export class Benchmark {
 
     const d=win.document;
 
-    d.querySelector('#crossoverExample').click();await pause(350,signal);
+    if (!workshopProject(win)?.wires?.length) throw Error('Werkstattbeispiel ohne Verdrahtung.');
 
     let captured;
 
@@ -214,7 +214,9 @@ export class Benchmark {
 
     const text=await captured.text(),project=JSON.parse(text),input=d.querySelector('#projectFile');
 
-    const transfer=new win.DataTransfer();transfer.items.add(new win.File([text],'benchmark-project.json',{type:'application/json'}));
+    const note=project.modules.find(module=>module.type==='note');
+    if (note) note.noteText += ' · Importprüfung';
+    const transfer=new win.DataTransfer();transfer.items.add(new win.File([JSON.stringify(project)],'benchmark-project.json',{type:'application/json'}));
 
     // Explicitly load the same project through the real file input in setup mode.
 
@@ -222,12 +224,14 @@ export class Benchmark {
 
     const expected=project.payload||project;
 
-    const loaded=await until(()=>{const value=workshopProject(win);return value&&value.modules.length===expected.modules.length&&value.wires.length===expected.wires.length?value:null;},signal,5000);
-
     const contains=(actual,wanted)=>wanted&&typeof wanted==='object'?Object.keys(wanted).every(key=>contains(actual?.[key],wanted[key])):actual===wanted;
-    if(loaded.modules.length!==expected.modules.length||loaded.wires.length!==expected.wires.length||!contains(loaded.modules,expected.modules)||!contains(loaded.wires,expected.wires))throw Error('Werkstattprojekt nicht vollständig wiederhergestellt.');
+    await until(()=>{
+      const value=workshopProject(win);
+      return value && value.modules.length===expected.modules.length && value.wires.length===expected.wires.length
+        && contains(value.modules,expected.modules) && contains(value.wires,expected.wires);
+    },signal,5000);
 
-    return {format:'Werkstatt-JSON über echte Speichern-/Dateiöffnen-Funktionen',devices:loaded.modules.length,wires:loaded.wires.length,bytes:captured.size};
+    return {format:'Werkstatt-JSON über echte Speichern-/Dateiöffnen-Funktionen',devices:expected.modules.length,wires:expected.wires.length,bytes:captured.size};
 
   }
 

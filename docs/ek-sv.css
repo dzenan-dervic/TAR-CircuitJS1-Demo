@@ -80,3 +80,5 @@
   .review tr.review-done { background: #f3f8f4; }
   .review tr[hidden] { display: none; }
 }
+
+.review-filter[hidden] { display: none; }

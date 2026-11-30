@@ -371,11 +371,11 @@ function circuitjs1(){
     }
     var strongName;
     try {
-      unflattenKeylistIntoAnswers(['ie10'], '0CFDED586A73B2F36774E83C8C98A774');
-      unflattenKeylistIntoAnswers(['ie8'], '42FC0A6D7764C266F2F862F407FD1917');
-      unflattenKeylistIntoAnswers(['gecko1_8'], '436EB7BB2DF331F45C54769A7FCDEA43');
-      unflattenKeylistIntoAnswers(['ie9'], '9FA726D4219FCE5196BF9F7D709C34E8');
-      unflattenKeylistIntoAnswers(['safari'], 'D80B8766A54F29209A2169F8676A13E7');
+      unflattenKeylistIntoAnswers(['ie8'], '1AA5D904FC83DACBDB385031483BEB85');
+      unflattenKeylistIntoAnswers(['gecko1_8'], '6F2B97B6C75FB4524F700D83B76AC71B');
+      unflattenKeylistIntoAnswers(['safari'], '802DDFF2AFEA4D7823FB764E4F0E609F');
+      unflattenKeylistIntoAnswers(['ie10'], '89BA1239F4E2753E182C7E793D2DA741');
+      unflattenKeylistIntoAnswers(['ie9'], 'CA386B2EB329D9525F8751B0E15BB2AA');
       strongName = answers[computePropValue('user.agent')];
       var idx = strongName.indexOf(':');
       if (idx != -1) {

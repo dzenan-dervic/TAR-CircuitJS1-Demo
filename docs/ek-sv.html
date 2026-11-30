@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EK-SV · CircuitJS</title>
   <link rel="stylesheet" href="unterricht.css">
-  <link rel="stylesheet" href="ek-sv.css?v=3">
-  <script type="module" src="ek-sv.js?v=4"></script>
+  <link rel="stylesheet" href="ek-sv.css?v=4">
+  <script type="module" src="ek-sv.js?v=5"></script>
 </head>
 <body>
   <main class="review">
@@ -24,6 +24,14 @@
       <div class="review-filter">
         <label for="reviewSearch">Suchen</label>
         <input type="search" id="reviewSearch" placeholder="z. B. Stern-Dreieck">
+      </div>
+      <div class="review-filter">
+        <label for="reviewAvailability">Werkstattaufbau</label>
+        <select id="reviewAvailability">
+          <option value="all">Alle Einträge</option>
+          <option value="workshop">Mit Werkstatt</option>
+          <option value="plan">Nur Schaltplan</option>
+        </select>
       </div>
       <div class="review-filter">
         <label for="reviewStatus">Status</label>

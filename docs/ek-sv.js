@@ -1,54 +1,20 @@
-import {referenceCircuits, wiringWorkshopUrl} from './schuetz-katalog.js';
-
+import {circuitUrl, readCircuits} from './unterricht-katalog.js';
 const storageKey = 'egt.ek-sv.v1.';
 const assessments = new Map([
   ['fits', 'Passt'],
   ['revise', 'Muss bearbeitet werden'],
   ['does-not-fit', 'Passt nicht'],
 ]);
-const catalogGroups = {
-  'EGT Installation': 'Installation',
-  'EGT Contactor Circuits': 'Schütztechnik',
-  'EGT Motor Circuits': 'Motoren und Antriebe',
-  'EGT Function Plan': 'Logik und FUP',
-  'ANH-07 Thermal Overload Relay': 'Thermisches Überlastrelais',
-};
-const workshopIds = new Map([...referenceCircuits].map(([id, file]) => [file, id]));
 const rows = document.getElementById('reviewRows');
 const search = document.getElementById('reviewSearch');
 const status = document.getElementById('reviewStatus');
+const availability = document.getElementById('reviewAvailability');
 const count = document.getElementById('reviewCount');
 const progress = document.getElementById('reviewProgress');
 const error = document.getElementById('reviewError');
 const sections = [...document.querySelectorAll('[data-kind]')];
 let kind = 'circuit';
 let rendered = [];
-
-function circuitUrl(file) {
-  return 'circuitjs.html?' + new URLSearchParams({lang:'de', IECGates:'true', startCircuit:file});
-}
-
-function readCircuits(text) {
-  const groups = [];
-  const entries = [];
-  for (const line of text.split(/\r?\n/)) {
-    if (line.startsWith('+')) groups.push(line.slice(1));
-    else if (line === '-') groups.pop();
-    else {
-      const match = /^>?(egt-[a-z0-9-]+\.txt) (.+)$/.exec(line);
-      if (!match || !Object.hasOwn(catalogGroups, groups[0])) continue;
-      const [,file,title] = match;
-      const links = [['Schaltplan', circuitUrl(file)]];
-      if (workshopIds.has(file)) links.push(['Werkstatt', wiringWorkshopUrl(workshopIds.get(file))]);
-      entries.push({id:file,title,group:catalogGroups[groups[0]],links});
-    }
-  }
-  return entries.concat([
-    {id:'tor', title:'Torsteuerung', group:'Anlagen', links:[['Übung','egt-hmi-tor.html?unterricht=1']]},
-    {id:'pumpe', title:'Pumpensteuerung', group:'Anlagen', links:[['Übung','egt-hmi-pumpe.html?unterricht=1']]},
-    {id:'werkstatt', title:'Verdrahtungswerkstatt', group:'Anlagen', links:[['Montageplatte','verdrahtungswerkstatt.html']]},
-  ]);
-}
 
 function readProgress(key) {
   try {
@@ -131,7 +97,7 @@ function makeRow(entry) {
   assessment.addEventListener('change', () => { save({assessment:assessment.value}); refresh(); });
   notes.addEventListener('input', () => save({notes:notes.value}));
   loadSaved();
-  return {key,row,check,assessment,loadSaved,filterText:(entry.title + ' ' + entry.group).toLocaleLowerCase('de')};
+  return {key,row,check,assessment,loadSaved,hasWorkshop:entry.hasWorkshop,filterText:(entry.title + ' ' + entry.group).toLocaleLowerCase('de')};
 }
 
 function refresh() {
@@ -139,14 +105,16 @@ function refresh() {
   const filter = status.value;
   let shown = 0;
   let done = 0;
-  for (const {row,check,assessment,filterText} of rendered) {
+  for (const {row,check,assessment,filterText,hasWorkshop} of rendered) {
     if (check.checked) done++;
     row.classList.toggle('review-done',check.checked);
     assessment.dataset.result = assessment.value;
     const matchesStatus = assessments.has(filter)
       ? assessment.value === filter
       : filter === 'all' || check.checked === (filter === 'done');
-    row.hidden = !filterText.includes(term) || !matchesStatus;
+    const matchesAvailability = kind !== 'circuit' || availability.value === 'all'
+      || hasWorkshop === (availability.value === 'workshop');
+    row.hidden = !filterText.includes(term) || !matchesStatus || !matchesAvailability;
     if (!row.hidden) shown++;
   }
   progress.max = Math.max(rendered.length,1);
@@ -256,6 +224,7 @@ try {
   for (const section of sections) section.addEventListener('click', () => {
     if (kind === section.dataset.kind) return;
     kind = section.dataset.kind;
+    availability.parentElement.hidden = kind !== 'circuit';
     for (const button of sections) button.setAttribute('aria-pressed',String(button === section));
     search.value = '';
     search.placeholder = kind === 'part' ? 'z. B. Leitungsschutz' : 'z. B. Stern-Dreieck';
@@ -265,6 +234,7 @@ try {
   const assessmentFilters = document.getElementById('assessmentFilters');
   for (const [value,label] of assessments) assessmentFilters.append(new Option(label,value));
   status.addEventListener('change',refresh);
+  availability.addEventListener('change',refresh);
   window.addEventListener('storage', event => {
     if (event.storageArea !== localStorage || (event.key && !event.key.startsWith(storageKey))) return;
     for (const entry of rendered) {

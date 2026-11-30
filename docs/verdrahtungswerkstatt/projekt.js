@@ -1,6 +1,6 @@
 // Projekte, Wiederherstellung und Undo verwenden dasselbe gespeicherte Datenformat.
 import {schuetzExamples} from './schuetztechnik.js?v=20261125schuetzexport1';
-import {wiringExamples} from './unterricht-aufbauten.js';
+import {wiringExamples} from './unterricht-aufbauten.js?v=desktop2';
 
 import {referenceCircuits} from '../schuetz-katalog.js';
 
@@ -11,43 +11,67 @@ export function createProject(ctx) {
   let referenceExample = null;
   let referenceApi = null;
   let referenceMode = null;
-  let referenceBreakerState = null;
-  const referencePresses = new Map();
+  const controls = new Map();
+  let wasHidden = false;
+  let savedContent = null;
+
+  function sendControl(method, id, value) {
+    const key = method + ':' + id;
+    if (controls.get(key) === value) return;
+    referenceApi.reference[method](id, value);
+    controls.set(key, value);
+  }
 
   function syncReference(reset = false) {
     if (!referenceApi) return;
     const mode = ctx.state.latchedFault ? 'aufbau' : ctx.state.simMode;
+    const visible = ctx.state.viewMode === 'compare';
     if (reset || (mode === 'aufbau' && referenceMode !== 'aufbau')) {
       referenceApi.reference.reset();
-      referencePresses.clear();
-      referenceMode = null;
-      referenceBreakerState = null;
+      controls.clear();
     }
-    if (referenceExample === '01' && referenceApi.reference.setBreaker) {
-      const breaker = ctx.state.modules.find(module => module.id === 'F1' && module.type === 'breaker');
-      const state = breaker?.protectionTripped ? 'tripped' : breaker?.protectionOn ? 'on' : 'off';
-      if (state !== referenceBreakerState) {
-        referenceApi.reference.setBreaker('F1', state);
-        referenceBreakerState = state;
-      }
-    }
-    if (mode !== 'aufbau') {
-      for (const module of ctx.state.modules) {
-        if (!['start', 'stop', 'emergency'].includes(module.type)) continue;
-        const id = referenceExample === '02' && module.id === 'S2' ? 'S0'
-          : referenceExample === '10' && module.id === 'S1' ? 'S2'
-          : referenceExample === '10' && module.id === 'S2' ? 'S1'
-          : module.id;
-        const pressed = Boolean(module.pressed);
-        if (pressed === (referencePresses.get(id) ?? false)) continue;
-        referenceApi.reference.setPressed(id, pressed);
-        referencePresses.set(id, pressed);
-      }
-    }
-    if (referenceMode !== mode) {
-      referenceApi.setSimRunning(mode === 'betrieb');
+    if (!visible) {
+      if (referenceApi.isRunning()) referenceApi.setSimRunning(false);
+      wasHidden = true;
       referenceMode = mode;
+      return;
     }
+    const plan = referenceExample?.endsWith('-plan');
+    const series = referenceExample?.startsWith('inst-07');
+    let seriesPosition = 0;
+    for (const module of ctx.state.modules) {
+      const id = module.id;
+      if (module.type === 'breaker') {
+        sendControl('setBreaker', id, module.protectionTripped ? 'tripped' : module.protectionOn ? 'on' : 'off');
+      } else if (['changeover','crossover'].includes(module.type)) {
+        sendControl('setSwitch', plan ? id.replace(/^S/, 'Q') : id, module.selection || 0);
+      } else if (['start','stop','emergency'].includes(module.type)) {
+        if (series && ['S1a','S1b'].includes(id)) {
+          if (module.latched) seriesPosition |= id === 'S1a' ? 1 : 2;
+        } else if (module.latching && /^inst-0[123]$/.test(referenceExample)) {
+          sendControl('setSwitch', id, module.latched ? 0 : 1);
+        } else {
+          const button = referenceExample === '02' && id === 'S2' ? 'S0'
+            : referenceExample === '10' && id === 'S1' ? 'S2'
+            : referenceExample === '10' && id === 'S2' ? 'S1' : id;
+          sendControl('setPressed', button, Boolean(module.pressed));
+        }
+      }
+    }
+    if (series) sendControl('setSwitch', plan ? 'Q1' : 'S1', seriesPosition);
+    if (wasHidden && mode !== 'aufbau') {
+      const snap = ctx.services.simulation.readEngineSnap();
+      for (const [id,coil] of Object.entries(snap?.coils || {})) {
+        if (!snap.timers?.[id]) referenceApi.reference.resumeRelay(id, coil.energized, coil.energized, 0);
+      }
+      for (const [id,timer] of Object.entries(snap?.timers || {})) {
+        const elapsed = timer.waiting ? Math.max(0, timer.duration - timer.remaining) : 0;
+        referenceApi.reference.resumeRelay(id, timer.powered, timer.on, elapsed);
+      }
+    }
+    wasHidden = false;
+    if (referenceApi.isRunning() !== (mode === 'betrieb')) referenceApi.setSimRunning(mode === 'betrieb');
+    referenceMode = mode;
   }
 
   function renderReference() {
@@ -70,11 +94,11 @@ export function createProject(ctx) {
       autoSave: 'false'
     });
     const url = 'circuitjs.html?' + params;
-    if (frame.getAttribute('src') === url) return;
+    if (frame.getAttribute('src') === url) { syncReference(); return; }
     referenceApi = null;
     referenceMode = null;
-    referenceBreakerState = null;
-    referencePresses.clear();
+    wasHidden = false;
+    controls.clear();
     frame.onload = () => {
       const document = frame.contentDocument;
       function connect(attemptsLeft) {
@@ -93,9 +117,34 @@ export function createProject(ctx) {
   }
 
   function data(){return {modules:ctx.state.modules.map(({el,pressed,...m})=>m),wires:ctx.state.wires.map(w=>({...w})),powered: ctx.state.powered,view:{x:ctx.state.camera.x,y:ctx.state.camera.y,scale: ctx.state.scale},referenceExample};}
-  function persist(){if(ctx.state.startupBlank&&!ctx.state.modules.length&&!ctx.state.wires.length)return;ctx.state.startupBlank=false;const packed=JSON.stringify({v:1,savedAt:Date.now(),payload:ctx.services.projekt.data()});ctx.state.recoveryMemory=packed;if(ctx.config.skipStore)return;try{localStorage.setItem(ctx.config.STORE_KEY,packed);}catch(e){}}
+  function persist() {
+    if (ctx.state.booting || (ctx.state.startupBlank && !ctx.state.modules.length && !ctx.state.wires.length)) return;
+    const payload = data();
+    const content = JSON.stringify(payload);
+    if (content === savedContent) return;
+    const packed = JSON.stringify({v:1, savedAt:Date.now(), payload});
+    ctx.state.recoveryMemory = packed;
+    if (ctx.config.skipStore) return;
+    const status = ctx.dom.$('#recoveryStatus');
+    try {
+      localStorage.setItem(ctx.config.STORE_KEY, packed);
+      savedContent = content;
+      status.textContent = 'Im Browser gespeichert';
+    } catch {
+      status.textContent = 'Browserspeicher nicht verfügbar. Bitte als Datei speichern.';
+    }
+  }
   function schedulePersist(){if(ctx.state.booting)return;clearTimeout(ctx.state.persistTimer);ctx.state.persistTimer=setTimeout(ctx.services.projekt.persist,400);}
-  function loadStored(){if(ctx.config.skipStore)return null;try{const raw=JSON.parse(localStorage.getItem(ctx.config.STORE_KEY)||'null');if(raw){const age=Date.now()-raw.savedAt;if(!Number.isFinite(raw.savedAt)||age<0||age>=24*60*60*1000){localStorage.removeItem(ctx.config.STORE_KEY);return null;}}if(raw&&raw.payload&&Array.isArray(raw.payload.modules)&&Array.isArray(raw.payload.wires))return raw.payload;}catch(e){}return null;}
+  function loadStored() {
+    if (ctx.config.skipStore) return null;
+    try {
+      const saved = JSON.parse(localStorage.getItem(ctx.config.STORE_KEY));
+      if (Array.isArray(saved?.payload?.modules) && Array.isArray(saved.payload.wires)) return saved.payload;
+    } catch {
+      ctx.dom.$('#recoveryStatus').textContent = 'Der Browserstand konnte nicht gelesen werden.';
+    }
+    return null;
+  }
   function paintHistory(){ctx.dom.$('#undo').disabled=!ctx.state.history.length;ctx.dom.$('#redo').disabled=!ctx.state.future.length;}
   function remember(){ctx.state.history.push(JSON.stringify(ctx.services.projekt.data()));if(ctx.state.history.length>60)ctx.state.history.shift();ctx.state.future=[];ctx.services.projekt.paintHistory();}
   function stepHistory(from,to){
@@ -162,7 +211,7 @@ export function createProject(ctx) {
     renderReference();
     ctx.services.editor.cancel();ctx.services.editor.closeDevMenu();
     ctx.dom.board.querySelectorAll('.module').forEach(e=>e.remove());
-    ctx.state.modules=d.modules.map(m=>ctx.services.editor.defaultNom({...m,pressed:false}));
+    ctx.state.modules=d.modules.map(m=>ctx.services.editor.defaultNom({...m,pressed:!!m.latched}));
     ctx.state.wires=ctx.services.editor.normalizeSocketWires(d.wires);
     if(keepMode)ctx.state.powered=ctx.services.simulation.liveMode();
     else{ctx.state.powered=false;ctx.state.simMode='aufbau';}
@@ -194,7 +243,7 @@ export function createProject(ctx) {
     renderReference();
     const byId=new Map(d.modules.map(m=>[m.id,m]));
     ctx.state.modules=ctx.state.modules.filter(m=>{if(!byId.has(m.id)&&!ctx.services.simulation.electricalModule(m)){m.el.remove();return false;}return true;});
-    d.modules.filter(m=>!ctx.services.simulation.electricalModule(m)&&!ctx.state.modules.some(x=>x.id===m.id)).forEach(m=>{const restored=ctx.services.editor.defaultNom({...m,pressed:false});ctx.state.modules.push(restored);ctx.services.editor.renderModule(restored);});
+    d.modules.filter(m=>!ctx.services.simulation.electricalModule(m)&&!ctx.state.modules.some(x=>x.id===m.id)).forEach(m=>{const restored=ctx.services.editor.defaultNom({...m,pressed:!!m.latched});ctx.state.modules.push(restored);ctx.services.editor.renderModule(restored);});
     ctx.state.selectedIds=new Set([...ctx.state.selectedIds].filter(id=>byId.has(id)));ctx.state.selectedId=[...ctx.state.selectedIds].at(-1)||null;
     ctx.state.modules.forEach(m=>{
       const prev=byId.get(m.id);
@@ -456,33 +505,47 @@ export function createProject(ctx) {
   }
 
   function loadInitial() {
-const query = new URLSearchParams(location.search);
-const requested = query.get('schaltung');
-const example = classroomExamples.find(([id]) => id === requested);
-const selfHolding = requested === 'selbsthaltung-dc';
-ctx.dom.$('#otherExamples').hidden = query.get('unterricht') === '1';
-if (example || selfHolding) ctx.config.STORE_KEY += ':' + requested;
-try{ctx.state.saved=JSON.parse(ctx.dom.$('#saved-state').textContent);}catch{}
-const embedded=ctx.state.saved&&Array.isArray(ctx.state.saved.modules)?ctx.state.saved:null;
-ctx.state.startupBlank=!embedded;
-if (example) {
-  ctx.services.editor.setView('compare');
-  ctx.services.projekt.restore({...example[2](), referenceExample: example[0]});
-  ctx.services.editor.clearPick();
-  ctx.services.editor.fit();
-} else if (selfHolding) {
-  ctx.services.projekt.restore(selfHoldingBoard());
-  ctx.services.editor.clearPick();
-  ctx.services.editor.fit();
-} else {
-  ctx.services.projekt.restore(embedded||{modules:[],wires:[],powered:false});
-}
-const recovered=ctx.services.projekt.loadStored(),restoreButton=ctx.dom.$('#restoreProject');
-if(restoreButton)restoreButton.disabled=!(recovered&&(recovered.modules.length||recovered.wires.length));
-if(!ctx.config.skipStore){try{const speed=localStorage.getItem(ctx.config.CURRENT_SPEED_STORE);if(speed!==null)ctx.services.editor.setCurrentSpeed(speed);if(localStorage.getItem(ctx.config.VOLT_STORE)==='1')ctx.services.editor.setShowVoltage(true);if(localStorage.getItem(ctx.config.CURRENT_STORE)==='1')ctx.services.editor.setShowCurrent(true);}catch(e){}}
-ctx.state.booting=false;
-ctx.services.projekt.persist();
-if(ctx.config.skipStore)window.__workshop={present:ctx.services.simulation.getFaultPresentation,recovery:()=>ctx.state.recoveryMemory};
+    const query = new URLSearchParams(location.search);
+    const requested = query.get('schaltung');
+    const example = classroomExamples.find(([id]) => id === requested);
+    const selfHolding = requested === 'selbsthaltung-dc';
+    ctx.dom.$('#otherExamples').hidden = query.get('unterricht') === '1';
+    if (example || selfHolding) ctx.config.STORE_KEY += ':' + requested;
+    try { ctx.state.saved = JSON.parse(ctx.dom.$('#saved-state').textContent); } catch {}
+    const embedded = Array.isArray(ctx.state.saved?.modules) ? ctx.state.saved : null;
+    const recovered = loadStored();
+    const original = () => example ? {...example[2](), referenceExample:example[0]} : selfHoldingBoard();
+    const initial = embedded || recovered || (example || selfHolding ? original() : null);
+    ctx.state.startupBlank = !initial;
+    if (initial?.referenceExample) ctx.services.editor.setView('compare');
+    restore(initial || {modules:[], wires:[], powered:false});
+    if (initial && !initial.view) {
+      ctx.services.editor.clearPick();
+      ctx.services.editor.fit();
+    }
+    ctx.dom.$('#restoreProject').disabled = !recovered;
+    const template = ctx.dom.$('#restoreTemplate');
+    template.hidden = !(example || selfHolding);
+    template.onclick = () => {
+      if (!confirm('Die Originalvorlage ersetzt deinen aktuellen Aufbau. Vorlage öffnen?')) return;
+      ctx.services.projekt.remember();
+      restore(original());
+      ctx.services.editor.fit();
+      ctx.dom.$('#projectMenu').open = false;
+      persist();
+    };
+    if (recovered && !embedded) ctx.services.editor.say('Gespeicherten Aufbau geöffnet. Die Originalvorlage findest du unter Projekt.');
+    if (!ctx.config.skipStore) {
+      try {
+        const speed = localStorage.getItem(ctx.config.CURRENT_SPEED_STORE);
+        if (speed !== null) ctx.services.editor.setCurrentSpeed(speed);
+        if (localStorage.getItem(ctx.config.VOLT_STORE) === '1') ctx.services.editor.setShowVoltage(true);
+        if (localStorage.getItem(ctx.config.CURRENT_STORE) === '1') ctx.services.editor.setShowCurrent(true);
+      } catch {}
+    }
+    ctx.state.booting = false;
+    persist();
+    if(ctx.config.skipStore)window.__workshop={present:ctx.services.simulation.getFaultPresentation,recovery:()=>ctx.state.recoveryMemory};
   }
 
   return {
