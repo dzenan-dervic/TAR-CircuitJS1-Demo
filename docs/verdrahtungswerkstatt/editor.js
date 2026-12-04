@@ -2187,7 +2187,8 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(acFrame===snap)return acNetwork;
     const current=Object.fromEntries(Object.entries(snap.coils||{}).map(([id,coil])=>[id,!!coil.energized]));
     const g=ctx.services.simulation.graph(current,true),phases=new Set(),terminals=new Set();
-    ctx.state.modules.filter(m=>m.type==='mains').forEach(m=>{
+    const mains=ctx.state.modules.filter(m=>m.type==='mains');
+    mains.forEach(m=>{
       ['L1','L2','L3','N','PE'].forEach(pin=>ctx.services.simulation.reachable(g,m.id+'.'+pin).forEach(key=>{terminals.add(key);if(pin.startsWith('L'))phases.add(key);}));
     });
     const signals=new Map([...g].map(([key,values])=>[key,new Set(values)]));
@@ -2195,7 +2196,9 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     ctx.state.modules.forEach(m=>{if(ctx.services.editor.isLight(m)||ctx.services.editor.isCombinedTaster(m)||m.type==='emergency'){const [a,b]=lampPins(m);link(m.id+'.'+a,m.id+'.'+b);}});
     const displayTerminals=new Set(terminals);
     phases.forEach(key=>ctx.services.simulation.reachable(signals,key).forEach(term=>displayTerminals.add(term)));
-    acFrame=snap;acNetwork={g,phases,terminals,displayTerminals};return acNetwork;
+    const source=mains[0].id;
+    const phaseVoltage=snap.terminals?.[source+'.L1']-snap.terminals?.[source+'.N'];
+    acFrame=snap;acNetwork={g,phases,terminals,displayTerminals,phaseVoltage};return acNetwork;
   }
   function lampPins(m){return m.type==='pilot'||ctx.services.editor.isCombinedTaster(m)||m.type==='emergency'?['X1','X2']:['L','N'];}
   function displayLampOn(m,snap){
@@ -2215,10 +2218,19 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const current=ctx.services.editor.wireCurrentOf(w,snap),network=acDisplayNetwork(snap);
     const ac=!!network&&(network.displayTerminals.has(w.a)||network.displayTerminals.has(w.b));
     const key=w.a+'|'+w.b,now=performance.now();
-    if(ac&&Math.abs(current)>=ctx.config.I_DOT)acWireMarks.set(key,now);
-    const active=Math.abs(current)>=ctx.config.I_DOT||ac&&acWireMarks.has(key)&&(!snap.running||now-acWireMarks.get(key)<=250);
+    const carryingCurrent=Math.abs(current)>=ctx.config.I_DOT;
+    let mark=ac&&acWireMarks.get(key);
+    if(ac&&carryingCurrent){
+      // Alle Leitungen auf dieselbe L1-Halbwelle beziehen. Am Nulldurchgang gilt die zuletzt ermittelte Richtung.
+      const reverse=mark?.reverse??(Math.abs(network.phaseVoltage)>1
+        ? (current<0)!==(network.phaseVoltage<0)
+        : undefined);
+      mark={time:now,reverse};
+      acWireMarks.set(key,mark);
+    }
+    const active=carryingCurrent||ac&&!!mark&&(!snap.running||now-mark.time<=250);
     if(!active)acWireMarks.delete(key);
-    return {current,ac,active};
+    return {current,active,reverse:mark?.reverse??(current<0)};
   }
   function acPhaseLive(snap){return acDisplayNetwork(snap)?.phases||new Set();}
   function wireHasVoltage(w,snap){
@@ -2331,7 +2343,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       if(len<8)return;
       let pos=(ctx.state.dotPos[i]||0)%ctx.config.DOT_SP;
       if(pos<0)pos+=ctx.config.DOT_SP;
-      const reverse=(display.ac?false:cur<0)!==electronFlow;
+      const reverse=display.reverse!==electronFlow;
       const half=ctx.config.DOT_SIZE/2;
       for(let d=pos;d<len;d+=ctx.config.DOT_SP){
         const pt=currentPoint(path,geometry,reverse?len-d:d);

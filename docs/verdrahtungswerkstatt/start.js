@@ -1,6 +1,6 @@
 // Erst alle Bereiche verbinden, dann die Oberfläche und die Bridge starten.
 import {createContext} from './zustand.js?v=20261125schuetz1';
-import {createEditor} from './editor.js?v=stromrichtung';
+import {createEditor} from './editor.js?v=wechselstromrichtung';
 import {createProject} from './projekt.js?v=inst05-st1';
 import {createSimulation} from './simulation.js?v=20261125lsabgleich1';
 
