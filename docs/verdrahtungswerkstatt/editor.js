@@ -2312,7 +2312,12 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const now=performance.now();
     const elapsed=ctx.state.lastDotTime===null?1000/60:Math.min(100,Math.max(0,now-ctx.state.lastDotTime));
     ctx.state.lastDotTime=now;
-    const electronFlow=Number(snap.currentMult)<0;
+    let electronFlow=Number(snap.currentMult)<0;
+    try{
+      // CircuitJS lädt seine Einstellung pro Frame. Die Werkstatt folgt auch späteren Menüänderungen.
+      const convention=localStorage.getItem('conventionalCurrent');
+      if(convention!==null)electronFlow=convention==='false';
+    }catch(e){}
     ctx.state.wires.forEach((w,i)=>{
       const display=ctx.services.editor.displayWireCurrent(w,snap),cur=display.current;
       if(!display.active){ctx.state.dotPos[i]=0;return;}
