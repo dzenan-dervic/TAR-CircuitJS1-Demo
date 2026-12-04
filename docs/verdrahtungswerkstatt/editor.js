@@ -47,6 +47,7 @@ export function createEditor(ctx) {
   const fmtV = v=>{const n=Number(v);return (Number.isFinite(n)?n:24).toFixed(1);};
   const isLight = m=>m.type==='lamp'||m.type==='pilot';
   const isCombinedTaster = m=>m.type==='start'||m.type==='stop';
+  const motorWiringModes = {star:'Stern · 3 Klemmen',delta:'Dreieck · 3 Klemmen',external:'Extern verdrahtet · 6 Klemmen'};
   const defaultPrefix = type=>['resistor','potentiometer'].includes(type)?'R':type==='motion'?'B':type==='note'?'N':type==='timer'?'K':['motorprotection','overload','breaker'].includes(type)?'F':type==='relay'?'K':type==='voltmeter'?'V':type==='ammeter'?'A':type==='contactor'?'Q':type==='psu'?'G':type==='mains'?'T':(type==='motor'||type==='lineardrive'||type==='acmotor')?'M':type==='lamp'?'E':type==='pilot'?'P':['terminal','rail','junction','connector','socket'].includes(type)?'X':'S';
   function splitTag(id){const hit=String(id||'').match(/^([A-Za-z]+)(\d+)$/);return hit?{prefix:hit[1],n:Number(hit[2])}:{prefix:'',n:1};}
   function nextId(prefix){let n=1;while(ctx.state.modules.some(m=>m.id===prefix+n))n++;return prefix+n;}
@@ -294,7 +295,7 @@ export function createEditor(ctx) {
     if(ctx.services.editor.isLight(m))return m.type==='lamp'?'Leuchte':'Signalleuchte';
     if(m.type==='selector')return '2 getrennte Schließer · rastend';
     if(m.type==='emergency')return '1 Öffner · 1 Schließer';
-    if(m.type==='acmotor')return 'U1 V1 W1 · U2 V2 W2 · Stern oder Dreieck';
+    if(m.type==='acmotor')return motorWiringModes[m.motorConnection]||motorWiringModes.external;
     if(m.type==='motor')return 'Verbraucher';
     return '13–14 · 21–22 · '+ctx.services.editor.lampTag(m)+(m.latching?' · rastend':'');
   }
@@ -748,8 +749,11 @@ export function createEditor(ctx) {
     if(m.type==='acmotor'){
       const line=[['U1','U1','phase-u'],['V1','V1','phase-v'],['W1','W1','phase-w']];
       const ends=[['U2','U2','phase-u'],['V2','V2','phase-v'],['W2','W2','phase-w']];
+      const compact = m.motorConnection==='star'||m.motorConnection==='delta';
       const banks = [[ends,'top'],[line,'bottom']].map(([pins,direction]) =>
-        `<div class="aux-bank">${pins.map(([name,label,color])=>ctx.services.editor.terminal(m,name,label,direction,color)).join('')}</div>`
+        compact&&direction==='top'
+          ? `<div class="ac-winding-label">${motorWiringModes[m.motorConnection]}</div>`
+          : `<div class="aux-bank">${pins.map(([name,label,color])=>ctx.services.editor.terminal(m,name,label,direction,color)).join('')}</div>`
       ).join('');
       return `<svg class="ac-illustration" viewBox="0 0 296 162" aria-hidden="true"><ellipse cx="148" cy="147" rx="112" ry="6" fill="#12202c" opacity=".14"/><path d="M86 122H112V142H72V135ZM193 122H215L228 142H188Z" fill="#344e63" stroke="#24394c" stroke-width="2"/><rect x="225" y="79" width="52" height="22" rx="3" fill="#bdcbd4" stroke="#667c8c" stroke-width="2"/><path d="M243 82H273M250 87H272" stroke="#edf4f8" stroke-width="3"/><rect x="78" y="48" width="151" height="81" rx="15" fill="#527c9b" stroke="#28495f" stroke-width="2"/><path d="M100 56H210M100 66H215M100 76H217M100 86H217M100 96H216M100 106H214M100 116H209" stroke="#2b506c" stroke-width="5" stroke-linecap="round"/><path d="M101 53H210M101 63H215M101 73H217M101 83H217M101 93H216M101 103H214M101 113H209" stroke="#7ba0ba" stroke-width="1.5" stroke-linecap="round"/><rect x="216" y="49" width="17" height="80" rx="6" fill="#90a9ba" stroke="#47657b" stroke-width="2"/><rect x="121" y="26" width="69" height="29" rx="4" fill="#395e7a" stroke="#28465c" stroke-width="2"/><path d="M125 31H185" stroke="#8caabc" stroke-width="2"/><circle cx="130" cy="41" r="2" fill="#c3d1d9"/><circle cx="181" cy="41" r="2" fill="#c3d1d9"/><circle cx="69" cy="88" r="44" fill="#304e64" stroke="#243a4b" stroke-width="2"/><circle cx="69" cy="88" r="36" fill="#172e40" stroke="#91a9b9" stroke-width="3"/><circle cx="69" cy="88" r="29" fill="none" stroke="#54768e" stroke-width="2"/><circle cx="41" cy="59" r="2.5" fill="#cfdae0"/><circle cx="97" cy="117" r="2.5" fill="#cfdae0"/></svg><div class="ac-rotor" aria-hidden="true"><div class="fan"></div></div><div class="ac-rating"><span class="ac-mark">${m.nominalDelta?'400 V Δ / 690 V Y':'3~ · 400 V'}</span><span class="ac-kw">${(m.ratedKw||1.5).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} kW</span></div><div class="ac-banks">${banks}</div><div class="ac-earth">${ctx.services.editor.terminal(m,'PE','PE','bottom','phase-pe')}</div>`;
     }
@@ -998,7 +1002,7 @@ export function createEditor(ctx) {
     if(m.type==='motion')return [['Versorgung',m.nomV+' V '+(m.nomV===24?'DC':'AC')],['Eingang','L / +24 · N / 0 V'],['Ausgang','OUT / L′ · geschaltete Versorgung'],['Nachlauf',m.motionDelay+' s · nachtriggerbar']];
     if(m.type==='note')return [['Darstellung',m.noteStyle==='label'?'Beschriftungsstreifen':m.noteStyle==='frame'?'Markierungsrahmen':'Notizzettel'],['Position',m.locked?'Gesperrt':'Verschiebbar'],...(m.noteStyle==='card'?[]:[['Größe',m.noteWidth+' × '+m.noteHeight+' px']])];
 
-    return m.type==='timer'?[['Spule','A1 / A2 · '+(m.nomV||24)+' V'],['Gemeinsam','15'],['Ruhe','15–16'],['Arbeit','15–18'],['Funktion',ctx.config.timerModes[m.timerMode]||ctx.config.timerModes[0]]]:m.type==='contactor'?[['Leistung','1–2 · 3–4 · 5–6'],['Hilfskontakt','13–14 NO'],['Spule','A1+ / A2− · '+(m.nomV||24)+' V']]:m.type==='auxiliary'?[['Gekoppelt an',m.parent],['Schließer','53–54 · 83–84'],['Öffner','61–62 · 71–72'],['Eigene Spule','Keine']]:m.type==='psu'?[['Ausgang',ctx.services.editor.fmtV(m.voltage)+' V'],['Klemmen','+24 / 0 V']]:m.type==='mains'?[['U_LL',ctx.services.editor.fmtV(m.voltage)+' V'],['U_LN',ctx.services.editor.fmtV(m.voltage/Math.sqrt(3))+' V'],['Frequenz','50 Hz'],['Klemmen','L1 / L2 / L3 / N / PE'],['N–PE','intern verbunden']]:m.type==='lineardrive'?[['Motor','24 V DC · umpolbar'],['B1 / B2 / B3','Links / Mitte / rechts'],['Wechsler','11–12 Ruhe · 11–14 aktiv'],['B6 / B7','Inkrementalgeber · Rechteck'],['Richtung','Rechts: B6 vor B7 · Links: B7 vor B6'],['Versorgung','24 V nur für den Geber'],['Modell','10 s bei Nennspannung · 20 Takte'],['PE','Separate Gehäuseklemme']]:m.type==='acmotor'?[['Nennspannung',m.nominalDelta?'400 V Δ / 690 V Y':'400 V 3~'],['Nennleistung',(m.ratedKw||1.5)+' kW'],['Wirkungsgrad',Math.round((m.eta||0.8)*100)+' %'],['Zuleitung','U1 · V1 · W1'],['Wicklung','U2 · V2 · W2'],['PE','Gehäuse, nicht an der Wicklung']]:(m.type==='motor'||ctx.services.editor.isLight(m))?[['Nennspannung',(m.nomV||24)+' V'],['Nennleistung',(m.nomP||50)+' W']].concat(m.type==='pilot'?[['Leuchtfarbe',ctx.config.signalColors[m.signalColor][0]]]:[]):m.type==='selector'?[['Stellung A','13–14 geschlossen'],['Stellung 0','Beide offen'],['Stellung B','23–24 geschlossen'],['Betätigung','Rastend · A / 0 / B']]:m.type==='emergency'?[['Öffner','21–22 NC'],['Schließer','13–14 NO'],['Betätigung','Rastend'],['Rückstellen','Separat entriegeln']]:m.type==='terminal'?[['Klemmen','1 bis '+ctx.services.editor.terminalPoles(m)],['Oben / unten','dieselbe Nummer'],['Rand',ctx.services.editor.terminalSpan(m)===2?'Paare, eine Verbindung':ctx.services.editor.terminalSpan(m)===4?'je 4, eine Verbindung':'keine Brücke']]:m.type==='rail'?[['+24',ctx.services.editor.railScrews(m)+' Schrauben, eine Schiene'],['0 V',ctx.services.editor.railScrews(m)+' Schrauben, getrennt von +24'],['PE',ctx.services.editor.railScrews(m)+' Schrauben, nicht auf 0 V']]:ctx.services.editor.isCombinedTaster(m)?[['Schließer','13–14 NO'],['Öffner','21–22 NC'],['Meldeleuchte',ctx.services.editor.lampTag(m)+' · X1 / X2'],['Tasterfarbe',ctx.config.buttonColors[m.buttonColor][0]],['Leuchtfarbe',ctx.config.signalColors[m.signalColor][0]]]:[['Bauteil',ctx.config.types[m.type]]];
+    return m.type==='timer'?[['Spule','A1 / A2 · '+(m.nomV||24)+' V'],['Gemeinsam','15'],['Ruhe','15–16'],['Arbeit','15–18'],['Funktion',ctx.config.timerModes[m.timerMode]||ctx.config.timerModes[0]]]:m.type==='contactor'?[['Leistung','1–2 · 3–4 · 5–6'],['Hilfskontakt','13–14 NO'],['Spule','A1+ / A2− · '+(m.nomV||24)+' V']]:m.type==='auxiliary'?[['Gekoppelt an',m.parent],['Schließer','53–54 · 83–84'],['Öffner','61–62 · 71–72'],['Eigene Spule','Keine']]:m.type==='psu'?[['Ausgang',ctx.services.editor.fmtV(m.voltage)+' V'],['Klemmen','+24 / 0 V']]:m.type==='mains'?[['U_LL',ctx.services.editor.fmtV(m.voltage)+' V'],['U_LN',ctx.services.editor.fmtV(m.voltage/Math.sqrt(3))+' V'],['Frequenz','50 Hz'],['Klemmen','L1 / L2 / L3 / N / PE'],['N–PE','intern verbunden']]:m.type==='lineardrive'?[['Motor','24 V DC · umpolbar'],['B1 / B2 / B3','Links / Mitte / rechts'],['Wechsler','11–12 Ruhe · 11–14 aktiv'],['B6 / B7','Inkrementalgeber · Rechteck'],['Richtung','Rechts: B6 vor B7 · Links: B7 vor B6'],['Versorgung','24 V nur für den Geber'],['Modell','10 s bei Nennspannung · 20 Takte'],['PE','Separate Gehäuseklemme']]:m.type==='acmotor'?[['Nennspannung',m.nominalDelta?'400 V Δ / 690 V Y':'400 V 3~'],['Nennleistung',(m.ratedKw||1.5)+' kW'],['Wirkungsgrad',Math.round((m.eta||0.8)*100)+' %'],['Zuleitung','U1 · V1 · W1'],['Wicklung',motorWiringModes[m.motorConnection]||'U2 · V2 · W2'],['PE','Gehäuse, nicht an der Wicklung']]:(m.type==='motor'||ctx.services.editor.isLight(m))?[['Nennspannung',(m.nomV||24)+' V'],['Nennleistung',(m.nomP||50)+' W']].concat(m.type==='pilot'?[['Leuchtfarbe',ctx.config.signalColors[m.signalColor][0]]]:[]):m.type==='selector'?[['Stellung A','13–14 geschlossen'],['Stellung 0','Beide offen'],['Stellung B','23–24 geschlossen'],['Betätigung','Rastend · A / 0 / B']]:m.type==='emergency'?[['Öffner','21–22 NC'],['Schließer','13–14 NO'],['Betätigung','Rastend'],['Rückstellen','Separat entriegeln']]:m.type==='terminal'?[['Klemmen','1 bis '+ctx.services.editor.terminalPoles(m)],['Oben / unten','dieselbe Nummer'],['Rand',ctx.services.editor.terminalSpan(m)===2?'Paare, eine Verbindung':ctx.services.editor.terminalSpan(m)===4?'je 4, eine Verbindung':'keine Brücke']]:m.type==='rail'?[['+24',ctx.services.editor.railScrews(m)+' Schrauben, eine Schiene'],['0 V',ctx.services.editor.railScrews(m)+' Schrauben, getrennt von +24'],['PE',ctx.services.editor.railScrews(m)+' Schrauben, nicht auf 0 V']]:ctx.services.editor.isCombinedTaster(m)?[['Schließer','13–14 NO'],['Öffner','21–22 NC'],['Meldeleuchte',ctx.services.editor.lampTag(m)+' · X1 / X2'],['Tasterfarbe',ctx.config.buttonColors[m.buttonColor][0]],['Leuchtfarbe',ctx.config.signalColors[m.signalColor][0]]]:[['Bauteil',ctx.config.types[m.type]]];
   }
   function refreshInspectorRows(m){
     const box=ctx.dom.$('#componentDetails .terminal-info');
@@ -1344,8 +1348,10 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       fields.innerHTML='<label>Spulenspannung (V)<input id="devNomV" type="number" min="1" max="400" step="0.1" value="'+m.nomV+'"></label><label>Spulenleistung (VA)<input id="devNomP" type="number" min="0.1" max="200" step="0.1" value="'+m.nomP+'"></label>';
       apply.hidden=false;
     }else if(m.type==='acmotor'){
-      note.textContent='400 V 3~. Stern: U2, V2 und W2 brücken, U1 V1 W1 an L1 L2 L3. Dreieck: U1–W2, V1–U2, W1–V2. PE ist nur das Gehäuse. Nennleistung skaliert den Leiterstrom, die Spannung bleibt 400 V.';
+      note.textContent='Stern und Dreieck sind intern verschaltet. Mit sechs Klemmen kannst du die Wicklungsenden selbst brücken.';
       fields.innerHTML='<label>Nennleistung (kW)<input id="devKw" type="number" min="0.12" max="15" step="0.01" value="'+m.ratedKw+'"></label><label>Wirkungsgrad (%)<input id="devEta" type="number" min="50" max="98" step="1" value="'+Math.round(m.eta*100)+'"></label>';
+      fields.innerHTML+='<label>Wicklungsanschluss<select id="devMotorConnection">'+Object.entries(motorWiringModes).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+'</select></label>';
+      fields.querySelector('#devMotorConnection').value=m.motorConnection||'external';
       apply.hidden=false;
     }else if(m.type==='motor'||ctx.services.editor.isLight(m)){
       note.textContent=ctx.services.editor.isLight(m)?'Nenndaten der Leuchte. Sie leuchtet bei geschlossenem Stromkreis; die Versorgung berechnet CircuitJS.':'Nenndaten des Gleichstrommotors.';
@@ -1455,6 +1461,18 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const tag=ctx.services.editor.readTag(m);
     if(tag&&!tag.ok){fail(tag.error);return;}
     const extra={locked:!!ctx.dom.$('#devPositionLocked')?.checked};
+    if(m.type==='acmotor'&&ctx.dom.$('#devMotorConnection')){
+      const mode=ctx.dom.$('#devMotorConnection').value;
+      if(mode!==(m.motorConnection||'external')){
+        const ends=new Set(['U2','V2','W2'].map(pin=>m.id+'.'+pin));
+        if(mode!=='external'&&ctx.state.wires.some(w=>ends.has(w.a)||ends.has(w.b))){
+          fail('Zuerst die Leitungen an U2, V2 und W2 abziehen.');
+          return;
+        }
+        extra.motorConnection=mode;
+        extra.nominalDelta=mode==='delta';
+      }
+    }
     if(m.type==='resistor'){
       extra.resistance=Number(ctx.dom.$('#devResistance').value);
       if(!Number.isFinite(extra.resistance)||extra.resistance<.1||extra.resistance>1000000000){fail('Widerstand zwischen 0,1 und 1.000.000.000 Ω eingeben.');return;}
@@ -2895,7 +2913,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(requested==='frame'){m.noteStyle='frame';m.noteText='Text';m.noteWidth=420;m.noteHeight=240;}
     if(type==='psu')m.voltage=24;if(type==='mains')m.voltage=400;
     if(type==='contactor'){m.nomV=24;m.nomP=4;}
-    if(type==='motor'||type==='lineardrive'){m.nomV=24;m.nomP=50;}if(type==='acmotor'){m.ratedKw=1.5;m.eta=0.8;}
+    if(type==='motor'||type==='lineardrive'){m.nomV=24;m.nomP=50;}if(type==='acmotor'){m.ratedKw=1.5;m.eta=0.8;m.motorConnection='star';}
     if(type==='lineardrive'){m.x=Math.max(24,Math.min(ctx.config.BOARD_W-1224,m.x));m.slide=.5;}
     ctx.state.modules.push(m);ctx.services.editor.renderModule(m);if(type==='contactor')ctx.services.editor.createAux(m);ctx.services.editor.selectModule(m.id);ctx.services.simulation.update();
     if(matchMedia('(max-width:1050px)').matches){ctx.dom.workspace.classList.add('hide-parts');ctx.services.editor.partsLabel();}

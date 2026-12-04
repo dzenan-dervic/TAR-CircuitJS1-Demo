@@ -44,6 +44,8 @@ class EGTWorkbenchBridge {
     HashMap<String, EGTLeistungsschuetzElm> contactors;
     HashMap<String, EGTSchuetzSpuleElm> relays;
     HashMap<String, EGTZeitrelaisSpuleElm> timers;
+    HashMap<String, EGTTreppenlichtElm> staircaseTimers;
+    HashMap<String, EGTUeberlastHeizleiterElm> overloadRelays;
     ArrayList<CircuitElm> commonFrom;
     ArrayList<CircuitElm> commonTo;
     HashMap<String, EGTSchuetzHilfskontaktElm> auxContacts;
@@ -84,6 +86,8 @@ class EGTWorkbenchBridge {
 	contactors = new HashMap<String, EGTLeistungsschuetzElm>();
         relays = new HashMap<String, EGTSchuetzSpuleElm>();
         timers = new HashMap<String, EGTZeitrelaisSpuleElm>();
+        staircaseTimers = new HashMap<String, EGTTreppenlichtElm>();
+        overloadRelays = new HashMap<String, EGTUeberlastHeizleiterElm>();
 	commonFrom = new ArrayList<CircuitElm>();
 	commonTo = new ArrayList<CircuitElm>();
 	auxContacts = new HashMap<String, EGTSchuetzHilfskontaktElm>();
@@ -501,6 +505,11 @@ class EGTWorkbenchBridge {
             if (!firstProtection) sb.append(','); firstProtection = false;
             protectionSnapshot(sb, id, b.switchedOn, b.tripped, b.tripReason, b.iShow, b.thermal);
         }
+        for (String id : overloadRelays.keySet()) {
+            EGTUeberlastHeizleiterElm relay = overloadRelays.get(id);
+            if (!firstProtection) sb.append(','); firstProtection = false;
+            protectionSnapshot(sb, id, !relay.tripped, relay.tripped, relay.tripped ? 1 : 0, 0, relay.thermal);
+        }
         sb.append('}');
 	sb.append(",\"coils\":{");
 	boolean first = true;
@@ -544,6 +553,15 @@ class EGTWorkbenchBridge {
             sb.append(",\"on\":").append(state.timedOn).append(",\"waiting\":").append(waiting);
             sb.append(",\"remaining\":").append(jsonNum(waiting ? Math.max(0, phase - state.waitAccum) : 0));
             sb.append(",\"duration\":").append(jsonNum(phase)).append('}');
+        }
+        for (String id : staircaseTimers.keySet()) {
+            if (!first) sb.append(','); first = false;
+            EGTTreppenlichtElm timer = staircaseTimers.get(id);
+            boolean waiting = timer.timedOn && !timer.coilOn;
+            sb.append('"').append(esc(id)).append("\":{\"powered\":").append(timer.coilOn);
+            sb.append(",\"on\":").append(timer.contactClosed()).append(",\"waiting\":").append(waiting);
+            sb.append(",\"remaining\":").append(jsonNum(waiting ? Math.max(0, timer.delay - timer.waitAccum) : 0));
+            sb.append(",\"duration\":").append(jsonNum(timer.delay)).append('}');
         }
 	sb.append("},\"contacts\":{");
 	first = true;
@@ -705,6 +723,11 @@ class EGTWorkbenchBridge {
 		return "Doppelte id " + id;
 	    if (!validType(type))
 		return "Unbekannter Typ " + type;
+            if ("resistor".equals(type)) {
+                double resistance = getNum(c, "resistance", 1000);
+                if (Double.isNaN(resistance) || resistance < .1 || resistance > 1000000000)
+                    return id + ": Widerstand muss zwischen 0,1 und 1.000.000.000 Ω liegen";
+            }
             if ("relay".equals(type)) {
                 JavaScriptObject config = getObj(c, "relayContacts");
                 if (config == null || getLen(config) < 1 || getLen(config) > 4) return id + ": 1 bis 4 Kontakte erforderlich";
@@ -789,6 +812,14 @@ class EGTWorkbenchBridge {
 	String id = getStr(c, "id", "");
 	String type = getStr(c, "type", "");
 	String designation = getStr(c, "designation", id);
+        if ("resistor".equals(type)) {
+            ResistorElm r = new ResistorElm(nextX(), nextY());
+            r.x2 = r.x + 128; r.y2 = r.y;
+            r.resistance = getNum(c, "resistance", 1000);
+            addElm(r);
+            bind(id + ".1", r, 0); bind(id + ".2", r, 1);
+            bump(); return;
+        }
         if ("potentiometer".equals(type)) {
             EGTWorkbenchPotElm p = new EGTWorkbenchPotElm(nextX(), nextY());
             p.x2 = p.x + 128; p.y2 = p.y + 64;
@@ -837,6 +868,43 @@ class EGTWorkbenchBridge {
             addElm(b); breakers.put(id, b);
             for (int i = 0; i < b.poles * 2; i++) bind(id + "." + (i + 1), b, i);
             bump(); return;
+        }
+        if ("overload".equals(type)) {
+            EGTUeberlastHeizleiterElm heater = new EGTUeberlastHeizleiterElm(nextX(), nextY());
+            heater.setEgtDesignation(designation);
+            heater.iSet = Math.max(.1, getNum(c, "ratedCurrent", 3.4));
+            heater.tripTime = Math.max(.1, getNum(c, "delayOn", 5));
+            addElm(heater);
+            overloadRelays.put(id, heater);
+            for (int i = 0; i < 6; i++) bind(id + "." + (i + 1), heater, i);
+            bump();
+            EGTUeberlastKontaktElm contact = new EGTUeberlastKontaktElm(nextX(), nextY());
+            contact.setEgtDesignation(designation);
+            addElm(contact);
+            bind(id + ".95", contact, 0); bind(id + ".96", contact, 1);
+            bump();
+            EGTUeberlastKontaktElm signal = new EGTUeberlastKontaktElm(nextX(), nextY());
+            signal.flags &= ~EGTUeberlastKontaktElm.FLAG_NC;
+            signal.setEgtDesignation(designation);
+            addElm(signal);
+            bind(id + ".97", signal, 0); bind(id + ".98", signal, 1);
+            bump();
+            return;
+        }
+        if ("staircase".equals(type)) {
+            EGTTreppenlichtElm timer = new EGTTreppenlichtElm(nextX(), nextY());
+            timer.setEgtDesignation(designation);
+            if (getBool(c, "threeWire", false)) timer.flags |= EGTTreppenlichtElm.FLAG_THREE_WIRE;
+            timer.delay = Math.max(.1, getNum(c, "delayOn", 3));
+            timer.layoutPins(); timer.allocNodes(); timer.syncEndpoints();
+            addElm(timer);
+            staircaseTimers.put(id, timer);
+            bind(id + ".L", timer, timer.lineNode());
+            bind(id + ".N", timer, EGTTreppenlichtElm.N_A2);
+            bind(id + ".OUT", timer, timer.lampNode());
+            if (!timer.threeWire()) bind(id + ".T", timer, EGTTreppenlichtElm.N_A1);
+            bump();
+            return;
         }
         if ("timer".equals(type)) {
             EGTZeitrelaisSpuleElm timer = new EGTZeitrelaisSpuleElm(nextX(), nextY());
@@ -986,6 +1054,15 @@ class EGTWorkbenchBridge {
             bump();
             return;
         }
+        if ("connector".equals(type)) {
+            int ports = (int) getNum(c, "ports", 3);
+            if (ports != 2 && ports != 3 && ports != 5)
+                throw new IllegalArgumentException("Hebelklemme: 2, 3 oder 5 Leiteranschlüsse erforderlich");
+            String[] keys = new String[ports];
+            for (int i = 0; i < ports; i++) keys[i] = id + "." + (i + 1);
+            bindCommon(keys);
+            return;
+        }
         if ("junction".equals(type)) {
             String[] groups = { "L", "N", "PE", "A", "B" };
             for (String group : groups) {
@@ -1020,14 +1097,26 @@ class EGTWorkbenchBridge {
 	    int span = (int) getNum(c, "span", 1);
 	    if (span != 2 && span != 4)
 		span = 1;
-	    for (int start = 1; start <= poles; start += span) {
-		int count = Math.min(span, poles - start + 1);
+	    int[] bridges = null;
+	    if ((int)getNum(c, "terminalVersion", 1) == 2) {
+		JavaScriptObject raw = getObj(c, "bridges");
+		bridges = new int[getLen(raw)];
+		for (int i = 0; i < bridges.length; i++) {
+		    double edge = getNum(raw, String.valueOf(i), 0);
+		    bridges[i] = edge == (int)edge ? (int)edge : 0;
+		}
+	    }
+	    int[] owners = terminalGroupOwners(poles, span, bridges);
+	    for (int start = 1; start <= poles;) {
+		int count = 1;
+		while (start + count <= poles && owners[start + count - 1] == owners[start - 1]) count++;
 		String[] keys = new String[count * 2];
 		for (int i = 0; i < count; i++) {
 		    keys[i * 2] = id + "." + (start + i) + "o";
 		    keys[i * 2 + 1] = id + "." + (start + i) + "u";
 		}
 		bindCommon(keys);
+		start += count;
 	    }
 	    return;
 	}
@@ -1037,6 +1126,13 @@ class EGTWorkbenchBridge {
 		screws = 2;
 	    if (screws > 8)
 		screws = 8;
+	    if (getBool(c, "singleRail", false)) {
+		String[] keys = new String[screws];
+		for (int i = 1; i <= screws; i++)
+		    keys[i - 1] = id + "." + i;
+		bindCommon(keys);
+		return;
+	    }
 	    String[] bars = { "+24", "0V", "PE" };
 	    for (int b = 0; b < bars.length; b++) {
 		String[] keys = new String[screws];
@@ -1124,21 +1220,21 @@ class EGTWorkbenchBridge {
 		kw = EGTDrehstrommotorElm.P_MAX_KW;
 	    m.ratedKw = kw;
 	    m.eta = EGTDrehstrommotorElm.parseEtaToken(eta);
+	    m.setWindingConnection(getStr(c, "motorConnection", "external"));
+	    if (!m.compact()) m.nominalDelta = getBool(c, "nominalDelta", false);
 	    m.applyRatedPower();
 	    m.setPoints();
 	    addElm(m);
 	    acMotors.put(id, m);
-	    bind(id + ".U1", m, 0);
-	    bind(id + ".U2", m, 1);
-	    bind(id + ".V1", m, 2);
-	    bind(id + ".V2", m, 3);
-	    bind(id + ".W1", m, 4);
-	    bind(id + ".W2", m, 5);
-	    bump();
-	    OutputElm pe = new OutputElm(nextX(), nextY());
-	    pe.x2 = pe.x + 32;
-	    addElm(pe);
-	    bind(id + ".PE", pe, 0);
+	    bind(id + ".U1", m, m.motorNode(0));
+	    bind(id + ".V1", m, m.motorNode(2));
+	    bind(id + ".W1", m, m.motorNode(4));
+	    if (!m.compact()) {
+		bind(id + ".U2", m, 1);
+		bind(id + ".V2", m, 3);
+		bind(id + ".W2", m, 5);
+	    }
+	    bind(id + ".PE", m, m.windingPosts());
 	    bump();
 	    return;
 	}
@@ -1257,6 +1353,19 @@ class EGTWorkbenchBridge {
 	bump();
     }
 
+    static int[] terminalGroupOwners(int poles, int span, int[] bridges) {
+        int[] owners = new int[poles];
+        boolean[] links = new boolean[poles];
+        if (bridges == null) {
+            if (span != 2 && span != 4) span = 1;
+            for (int edge = 1; edge < poles; edge++) links[edge] = edge % span != 0;
+        } else {
+            for (int edge : bridges) if (edge > 0 && edge < poles) links[edge] = true;
+        }
+        for (int i = 1; i < poles; i++) owners[i] = links[i] ? owners[i - 1] : i;
+        return owners;
+    }
+
     private int nextX() { return ORIGIN_X + placeCol * STEP_X; }
     private int nextY() { return ORIGIN_Y + placeRow * STEP_Y; }
 
@@ -1269,8 +1378,8 @@ class EGTWorkbenchBridge {
     }
 
     private static boolean validType(String type) {
-	return "changeover".equals(type) || "crossover".equals(type) || "junction".equals(type) || "socket".equals(type)
-                || "potentiometer".equals(type) || "motion".equals(type) || "timer".equals(type) || "motorprotection".equals(type) || "breaker".equals(type) || "relay".equals(type) || "contactor".equals(type) || "auxiliary".equals(type)
+	return "changeover".equals(type) || "crossover".equals(type) || "junction".equals(type) || "connector".equals(type) || "socket".equals(type)
+                || "resistor".equals(type) || "potentiometer".equals(type) || "motion".equals(type) || "staircase".equals(type) || "overload".equals(type) || "timer".equals(type) || "motorprotection".equals(type) || "breaker".equals(type) || "relay".equals(type) || "contactor".equals(type) || "auxiliary".equals(type)
 		|| "psu".equals(type) || "mains".equals(type) || "start".equals(type)
 		|| "stop".equals(type) || "motor".equals(type) || "acmotor".equals(type) || "lineardrive".equals(type)
                 || "lamp".equals(type) || "pilot".equals(type) || "emergency".equals(type) || "selector".equals(type)

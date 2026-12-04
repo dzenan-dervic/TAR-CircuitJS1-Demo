@@ -1,8 +1,8 @@
 // Erst alle Bereiche verbinden, dann die Oberfläche und die Bridge starten.
 import {createContext} from './zustand.js?v=schutz-bmk';
-import {createEditor} from './editor.js?v=schutz-bmk';
-import {createProject} from './projekt.js?v=ansicht-schutz';
-import {createSimulation} from './simulation.js?v=ansicht-schutz';
+import {createEditor} from './editor.js?v=motoranschluss';
+import {createProject} from './projekt.js?v=motoranschluss';
+import {createSimulation} from './simulation.js?v=motoranschluss';
 
 let started;
 export function bootstrap() {

@@ -118,20 +118,24 @@ class ThreePhaseMotorElm extends CircuitElm {
     
     // based on https://forum.kicad.info/t/ac-motors-simulation-1-phase-3-phase/14188/3
     
+    // Die Wicklungsklemmen bleiben 0..5; weitere Außenanschlüsse liegen vor den internen Knoten.
+    int motorNode(int index) { return index < 6 ? index : index + getPostCount() - 6; }
+    int coilNode(int index) { return motorNode(coilNodes[index]); }
+
     void stamp() {
 	int i;
 	
-	CircuitNode n001 = nodes[n001_ind];
-	CircuitNode n002 = nodes[n002_ind];
-	CircuitNode n003 = nodes[n003_ind];
-	CircuitNode n004 = nodes[n004_ind];
-	CircuitNode n005 = nodes[n005_ind];
-	CircuitNode n006 = nodes[n006_ind];
-	CircuitNode n007 = nodes[n007_ind];
+	CircuitNode n001 = nodes[motorNode(n001_ind)];
+	CircuitNode n002 = nodes[motorNode(n002_ind)];
+	CircuitNode n003 = nodes[motorNode(n003_ind)];
+	CircuitNode n004 = nodes[motorNode(n004_ind)];
+	CircuitNode n005 = nodes[motorNode(n005_ind)];
+	CircuitNode n006 = nodes[motorNode(n006_ind)];
+	CircuitNode n007 = nodes[motorNode(n007_ind)];
 
-	sim.stampResistor(nodes[0], n001, Rs);
-	sim.stampResistor(nodes[2], n003, Rs);
-	sim.stampResistor(nodes[4], n005, Rs);
+	sim.stampResistor(nodes[motorNode(0)], n001, Rs);
+	sim.stampResistor(nodes[motorNode(2)], n003, Rs);
+	sim.stampResistor(nodes[motorNode(4)], n005, Rs);
 	sim.stampResistor(n004, CircuitNode.ground, 1.5*Rr);
 	sim.stampResistor(n007, CircuitNode.ground, 1.5*Rr);
 	
@@ -166,17 +170,17 @@ class ThreePhaseMotorElm extends CircuitElm {
             for (j = 0; j != coilCount; j++) {
                 // multiply in dt/2 (or dt for backward euler)
                 xformMatrix[i][j] *= ts;
-                int ni1_ind = coilNodes[i*2];
-                int nj1_ind = coilNodes[j*2];
-                int ni2_ind = coilNodes[i*2+1];
-                int nj2_ind = coilNodes[j*2+1];
+                int ni1_ind = coilNode(i*2);
+                int nj1_ind = coilNode(j*2);
+                int ni2_ind = coilNode(i*2+1);
+                int nj2_ind = coilNode(j*2+1);
                 if (i == j)
                     sim.stampConductance(nodes[ni1_ind], nodes[ni2_ind], xformMatrix[i][i]);
                 else
                     sim.stampVCCurrentSource(nodes[ni1_ind], nodes[ni2_ind], nodes[nj1_ind], nodes[nj2_ind], xformMatrix[i][j]);
             }
         for (i = 0; i != 10; i++)
-            sim.stampRightSide(nodes[coilNodes[i]]);
+            sim.stampRightSide(nodes[coilNode(i)]);
         
         sim.stampVoltageSource(n002, CircuitNode.ground, voltSources[0]);
         sim.stampVoltageSource(n006, CircuitNode.ground, voltSources[1]);
@@ -201,9 +205,9 @@ class ThreePhaseMotorElm extends CircuitElm {
     void setVoltageSource(int n, VoltageSource v) {
 	voltSources[n] = v;
 	if (n == 0)
-	    v.setNodes(nodes[n002_ind], CircuitNode.ground);
+	    v.setNodes(nodes[motorNode(n002_ind)], CircuitNode.ground);
 	else
-	    v.setNodes(nodes[n006_ind], CircuitNode.ground);
+	    v.setNodes(nodes[motorNode(n006_ind)], CircuitNode.ground);
     }
     
     double vs1value, vs2value;
@@ -226,12 +230,12 @@ class ThreePhaseMotorElm extends CircuitElm {
     void doStep() {
         int i;
         for (i = 0; i != coilCount; i++) {
-            int n1 = coilNodes[i*2];
-            int n2 = coilNodes[i*2+1];
+            int n1 = coilNode(i*2);
+            int n2 = coilNode(i*2+1);
             sim.stampCurrentSource(nodes[n1], nodes[n2], coilCurSourceValues[i]);
         }
-	CircuitNode n002 = nodes[n002_ind];
-	CircuitNode n006 = nodes[n006_ind];
+	CircuitNode n002 = nodes[motorNode(n002_ind)];
+	CircuitNode n006 = nodes[motorNode(n006_ind)];
         sim.updateVoltageSource(n002, CircuitNode.ground, voltSources[0], -vs1value);
         sim.updateVoltageSource(n006, CircuitNode.ground, voltSources[1], -vs2value);
     }
@@ -248,14 +252,14 @@ class ThreePhaseMotorElm extends CircuitElm {
             if (xformMatrix != null) {
                 int j;
                 for (j = 0; j != coilCount; j++) {
-                    int n1 = coilNodes[j*2];
-                    int n2 = coilNodes[j*2+1];
+                    int n1 = coilNode(j*2);
+                    int n2 = coilNode(j*2+1);
                     double voltdiff = volts[n1]-volts[n2];
                     val += voltdiff*xformMatrix[i][j];
                 }
             }
             coilCurrents[i] = val;
-            int ni = coilNodes[i];
+            int ni = coilNode(i);
             nodeCurrents[ni] += val;
             nodeCurrents[ni+1] -= val;
         }

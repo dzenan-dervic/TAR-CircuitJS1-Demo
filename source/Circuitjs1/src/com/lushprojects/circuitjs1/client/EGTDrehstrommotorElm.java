@@ -15,6 +15,10 @@ import com.lushprojects.circuitjs1.client.util.Locale;
 class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable {
     static final Color COL_ACCENT = new Color(0x4a, 0x9e, 0xff);
     static final Color COL_IDLE = new Color(0x66, 0x66, 0x66);
+    static final int FLAG_PE_TERMINAL = 1 << 23;
+    static final int FLAG_FIXED_STAR = 1 << 24;
+    static final int FLAG_FIXED_DELTA = 1 << 25;
+    Point protectiveEarthPost;
     static final double SPEED_ON = 0.25;
     static final double SPEED_OFF = 0.05;
     static final double PHASE_I_MIN = 0.15;
@@ -52,6 +56,7 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
     String designation = "M1";
     String note = "";
     double ratedKw = P_REF_KW;
+    boolean nominalDelta;
     double eta = DEF_ETA;
     boolean showAdvanced;
     boolean skipAdvancedThisApply;
@@ -79,6 +84,8 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	J = DEF_J;
 	b = DEF_B;
 	applyRatedPower();
+	flags |= FLAG_PE_TERMINAL;
+	setWindingConnection("star");
     }
 
     public EGTDrehstrommotorElm(int xa, int ya, int xb, int yb, int f,
@@ -105,6 +112,7 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	if (ratedKw < P_MIN_KW)
 	    inferRatedKw();
 	eta = clampEta(eta);
+	nominalDelta = fixedDelta();
 	applyDidacticMech();
     
 	note = EGTNote.readOptional(st);
@@ -175,11 +183,13 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	eta = clampEta(eta);
 	double s = powerScale();
 	double z = zScale();
-	Rs = RAW_RS * z / s;
-	Rr = RAW_RR * z / s;
-	Ls = RAW_LS * z / s;
-	Lr = RAW_LR * z / s;
-	Lm = RAW_LM * z / s;
+        // A 400 V delta winding sees √3 times the voltage of a 400 V star winding.
+        double windingZ = nominalDelta ? 3 * z : z;
+	Rs = RAW_RS * windingZ / s;
+	Rr = RAW_RR * windingZ / s;
+	Ls = RAW_LS * windingZ / s;
+	Lr = RAW_LR * windingZ / s;
+	Lm = RAW_LM * windingZ / s;
 	b = DEF_B * s / z;
 	if (b < 0.004)
 	    b = 0.004;
@@ -268,6 +278,63 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
     void setPoints() {
 	super.setPoints();
 	clampLeadsToRim();
+	boolean vertical = Math.abs(dy) > Math.abs(dx);
+	protectiveEarthPost = new Point(vertical ? snapGrid(motorCenter.x - cr - 48) : motorCenter.x,
+		vertical ? motorCenter.y : snapGrid(motorCenter.y + cr + 48));
+    }
+
+    boolean hasPeTerminal() { return (flags & FLAG_PE_TERMINAL) != 0; }
+    boolean fixedStar() { return (flags & FLAG_FIXED_STAR) != 0; }
+    boolean fixedDelta() { return (flags & FLAG_FIXED_DELTA) != 0; }
+    boolean compact() { return fixedStar() || fixedDelta(); }
+    int windingPosts() { return compact() ? 3 : 6; }
+    int getPostCount() { return windingPosts() + (hasPeTerminal() ? 1 : 0); }
+    int getInternalNodeCount() { return super.getInternalNodeCount() + (fixedStar() ? 1 : 0); }
+    Point getPost(int n) { return n == windingPosts() && hasPeTerminal() ? protectiveEarthPost : super.getPost(compact() ? 2*n : n); }
+    boolean getConnection(int a, int b) { return a < windingPosts() && b < windingPosts(); }
+    boolean getMatrixConnection(int a, int b) {
+	return !hasPeTerminal() || (a != windingPosts() && b != windingPosts());
+    }
+
+    int motorNode(int index) {
+	if (!compact()) return super.motorNode(index);
+	if (index >= 6) return getPostCount() + (fixedStar() ? 1 : 0) + index - 6;
+	if (index % 2 == 0) return index / 2;
+	return fixedStar() ? getPostCount() : (index / 2 + 1) % 3;
+    }
+
+    double getCurrentIntoNode(int n) {
+	if (n >= windingPosts()) return 0;
+	if (!compact()) return super.getCurrentIntoNode(n);
+	return -coilCurrents[n] + (fixedDelta() ? coilCurrents[(n + 2) % 3] : 0);
+    }
+
+    void setWindingConnection(String mode) {
+	flags &= ~(FLAG_FIXED_STAR | FLAG_FIXED_DELTA);
+	if ("star".equals(mode)) flags |= FLAG_FIXED_STAR;
+	if ("delta".equals(mode)) flags |= FLAG_FIXED_DELTA;
+	nominalDelta = fixedDelta();
+	applyRatedPower();
+	setPoints();
+    }
+
+    void drawProtectiveEarth(Graphics g, Color stroke) {
+	if (!hasPeTerminal() || protectiveEarthPost == null) return;
+	int cx = motorCenter.x, cy = motorCenter.y;
+	boolean vertical = Math.abs(dy) > Math.abs(dx);
+	g.setColor(stroke);
+	if (vertical) g.drawLine(cx - cr, cy, protectiveEarthPost.x, protectiveEarthPost.y);
+	else g.drawLine(cx, cy + cr, protectiveEarthPost.x, protectiveEarthPost.y);
+	int sx = vertical ? protectiveEarthPost.x + 16 : cx + 24;
+	int sy = vertical ? cy + 20 : cy + cr + 18;
+	g.drawLine(sx, sy - 12, sx, sy);
+	g.drawLine(sx - 10, sy, sx + 10, sy);
+	g.drawLine(sx - 6, sy + 5, sx + 6, sy + 5);
+	g.drawLine(sx - 2, sy + 10, sx + 2, sy + 10);
+	EGTStyle.drawPinLabelBeside(g, this, protectiveEarthPost.x,
+		vertical ? protectiveEarthPost.y - 12 : protectiveEarthPost.y, "PE", stroke);
+	adjustBbox(protectiveEarthPost.x - 14, protectiveEarthPost.y - 16,
+		Math.max(protectiveEarthPost.x + 24, sx + 14), Math.max(protectiveEarthPost.y + 18, sy + 14));
     }
 
     int getDumpType() { return 459; }
@@ -284,13 +351,19 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
     void dumpXml(Document doc, Element elem) {
 	super.dumpXml(doc, elem);
 	XMLSerializer.dumpAttr(elem, "designation", designation);
+	XMLSerializer.dumpAttr(elem, "pe", hasPeTerminal() ? 1 : 0);
 	EGTNote.dumpXml(elem, note);
 	XMLSerializer.dumpAttr(elem, "ratedKw", ratedKw);
 	XMLSerializer.dumpAttr(elem, "eta", eta);
     }
 
     void undumpXml(XMLDeserializer xml) {
+	flags &= ~(FLAG_FIXED_STAR | FLAG_FIXED_DELTA);
 	super.undumpXml(xml);
+	if (xml.parseIntAttr("pe", hasPeTerminal() ? 1 : 0) != 0) flags |= FLAG_PE_TERMINAL;
+	else flags &= ~FLAG_PE_TERMINAL;
+	nominalDelta = fixedDelta();
+	setPoints();
 	String d = xml.parseStringAttr("designation", designation);
 	if (d != null && d.length() > 0)
 	    designation = d;
@@ -325,14 +398,15 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
     }
 
     void updatePhaseEnvelope() {
-	double uv = Math.abs(volts[0] - volts[2]);
-	double vw = Math.abs(volts[2] - volts[4]);
-	double wu = Math.abs(volts[4] - volts[0]);
+	int u = motorNode(0), v = motorNode(2), w = motorNode(4);
+	double uv = Math.abs(volts[u] - volts[v]);
+	double vw = Math.abs(volts[v] - volts[w]);
+	double wu = Math.abs(volts[w] - volts[u]);
 	/* getCurrentIntoNode = Statorzweigstrom (≈ Leiterstrom); bei offener
 	   Klemme → 0. Peak-Hold nur für Anzeige; Live-Zählung über LIVE_HOLD. */
-	double iu = Math.abs(getCurrentIntoNode(0));
-	double iv = Math.abs(getCurrentIntoNode(2));
-	double iw = Math.abs(getCurrentIntoNode(4));
+	double iu = Math.abs(getCurrentIntoNode(u));
+	double iv = Math.abs(getCurrentIntoNode(v));
+	double iw = Math.abs(getCurrentIntoNode(w));
 
 	double t = (sim != null) ? sim.t : 0;
 	double dt = (lastPhaseT < 0) ? 0 : (t - lastPhaseT);
@@ -357,11 +431,11 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	double iGate = PHASE_I_MIN;
 	if (iMax > PHASE_I_MIN * 2)
 	    iGate = Math.max(PHASE_I_MIN, iMax * PHASE_I_REL);
-	if (terminalHasExternal(0) && iu >= iGate)
+	if (terminalHasExternal(u) && iu >= iGate)
 	    lastLiveU = t;
-	if (terminalHasExternal(2) && iv >= iGate)
+	if (terminalHasExternal(v) && iv >= iGate)
 	    lastLiveV = t;
-	if (terminalHasExternal(4) && iw >= iGate)
+	if (terminalHasExternal(w) && iw >= iGate)
 	    lastLiveW = t;
     }
 
@@ -400,12 +474,14 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
     }
 
     boolean starNodesShared() {
+	if (compact()) return fixedStar();
 	if (nodes == null || nodes.length < 6)
 	    return false;
 	return nodes[1] != null && nodes[1] == nodes[3] && nodes[3] == nodes[5];
     }
 
     boolean deltaNodesShared() {
+	if (compact()) return fixedDelta();
 	if (nodes == null || nodes.length < 6)
 	    return false;
 	return nodes[0] != null && nodes[0] == nodes[5]
@@ -419,6 +495,7 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 
     /** Momentane Spreizung U2/V2/W2 (kein Peak-Hold — sonst hängt die Anzeige). */
     double starSpreadNow() {
+	if (compact()) return fixedStar() ? 0 : 1e9;
 	if (volts == null || volts.length < 6)
 	    return 1e9;
 	double s = Math.abs(volts[1] - volts[3]);
@@ -433,6 +510,7 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 
     /** Momentane Spreizung der Δ-Paare U1–W2, V1–U2, W1–V2. */
     double deltaSpreadNow() {
+	if (compact()) return fixedDelta() ? 0 : 1e9;
 	if (volts == null || volts.length < 6)
 	    return 1e9;
 	double s = Math.abs(volts[0] - volts[5]);
@@ -540,13 +618,14 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 
 	int i;
 	for (i = 0; i != 6; i++) {
-	    setVoltageColor(g, volts[i]);
+	    if (compact() && i % 2 == 1) continue;
+	    setVoltageColor(g, volts[motorNode(i)]);
 	    drawThickLine(g, posts[i], leads[i]);
 	}
 	for (i = 0; i != 3; i++) {
-	    curcounts[i] = updateDotCount(coilCurrents[i], curcounts[i]);
+	    curcounts[i] = updateDotCount(compact() ? -getCurrentIntoNode(i) : coilCurrents[i], curcounts[i]);
 	    drawDots(g, posts[i * 2], leads[i * 2], curcounts[i]);
-	    drawDots(g, leads[i * 2 + 1], posts[i * 2 + 1], curcounts[i]);
+	    if (!compact()) drawDots(g, leads[i * 2 + 1], posts[i * 2 + 1], curcounts[i]);
 	}
 
 	int cx = motorCenter.x;
@@ -575,6 +654,7 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	g.context.setTextAlign("left");
 	g.context.setTextBaseline("alphabetic");
 
+	drawProtectiveEarth(g, stroke);
 	drawPosts(g);
 
 	g.setColor(needsHighlight() ? selectColor : whiteColor);
@@ -584,7 +664,7 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 		EGTStyle.drawPinLabelBeside(g, this, posts[i * 2].x,
 			posts[i * 2].y, "UVW".substring(i, i + 1) + "1",
 			whiteColor, true);
-		EGTStyle.drawPinLabelBeside(g, this, posts[i * 2 + 1].x,
+		if (!compact()) EGTStyle.drawPinLabelBeside(g, this, posts[i * 2 + 1].x,
 			posts[i * 2 + 1].y, "UVW".substring(i, i + 1) + "2",
 			whiteColor, true);
 	    }
@@ -594,7 +674,7 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 		EGTStyle.drawPinLabelToward(g, this, posts[i * 2].x,
 			posts[i * 2].y, cx, "UVW".substring(i, i + 1) + "1",
 			whiteColor);
-		EGTStyle.drawPinLabelToward(g, this, posts[i * 2 + 1].x,
+		if (!compact()) EGTStyle.drawPinLabelToward(g, this, posts[i * 2 + 1].x,
 			posts[i * 2 + 1].y, cx,
 			"UVW".substring(i, i + 1) + "2", whiteColor);
 	    }
@@ -668,6 +748,18 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	if (noteEi != null)
 	    return noteEi;
 	n = EGTNote.shiftAfter(n, 1);
+	if (n == 3) return EditInfo.createCheckbox("PE-Gehäuseanschluss", hasPeTerminal());
+	if (n == 4) {
+	    EditInfo ei = new EditInfo("Wicklungsanschluss", 0, -1, -1);
+	    ei.choice = new Choice();
+	    ei.choice.add("Stern · 3 Klemmen");
+	    ei.choice.add("Dreieck · 3 Klemmen");
+	    ei.choice.add("Extern verdrahtet · 6 Klemmen");
+	    ei.choice.select(fixedStar() ? 0 : fixedDelta() ? 1 : 2);
+	    return ei;
+	}
+	if (n > 4) n--;
+	if (n > 3) n--;
 	if (n == 0)
 	    return new EditInfo("Bezeichnung", designation);
 	if (n == 1)
@@ -703,6 +795,23 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	if (EGTNote.applyAt(this, n, 1, ei))
 	    return;
 	n = EGTNote.shiftAfter(n, 1);
+	if (n == 3 && ei.checkbox != null) {
+	    flags = ei.changeFlag(flags, FLAG_PE_TERMINAL);
+	    setPoints();
+	    return;
+	}
+	if (n == 4 && ei.choice != null) {
+	    int mode = ei.choice.getSelectedIndex();
+	    if (mode < 2 && !compact() && (terminalHasExternal(1) || terminalHasExternal(3) || terminalHasExternal(5))) {
+		com.google.gwt.user.client.Window.alert("Zuerst die Leitungen an U2, V2 und W2 entfernen.");
+		return;
+	    }
+	    if (mode != (fixedStar() ? 0 : fixedDelta() ? 1 : 2))
+		setWindingConnection(mode == 0 ? "star" : mode == 1 ? "delta" : "external");
+	    return;
+	}
+	if (n > 4) n--;
+	if (n > 3) n--;
 	if (n == 0) {
 	    skipAdvancedThisApply = false;
 	    designation = ei.textf.getText();
