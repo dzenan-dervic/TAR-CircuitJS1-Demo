@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:,">
 <title>Verdrahtungswerkstatt · CircuitJS</title>
-<link rel="stylesheet" href="verdrahtungswerkstatt.css?v=20261125schuetzuntermenue1">
+<link rel="stylesheet" href="verdrahtungswerkstatt.css?v=spannung-blau">
 <link rel="stylesheet" href="egt-student-help.css?v=20261012d">
 </head>
 <body>
@@ -156,7 +156,7 @@
   </details>
   <details class="help-topic help-legend" id="helpLegend" open><summary>Anzeigen &amp; Markierungen</summary>
     <dl class="legend-list">
-      <div class="legend-wire-example"><dt><span data-help-wire="voltage"></span>Spannung</dt><dd>Bei eingeschalteter Spannungsanzeige glänzen Adern mit Potenzial gegenüber dem Bezugspunkt mit einem hellen Reflex und einem transparenten weißen Lichtschein. Die Aderfarbe bleibt sichtbar. Das Leuchten beweist keinen Stromfluss; ein Kurzschluss wird separat rot und pulsierend markiert.</dd></div>
+      <div class="legend-wire-example"><dt><span data-help-wire="voltage"></span>Spannung</dt><dd>Bei eingeschalteter Spannungsanzeige markiert ein blauer Lichtschein Adern mit Potenzial gegenüber dem Bezugspunkt. Gelbe Punkte zeigen Stromfluss. Ein Kurzschluss pulsiert rot.</dd></div>
       <div class="legend-wire-example"><dt><span data-help-wire="current"></span>Strom</dt><dd>Die gelben Würfel bewegen sich in der angezeigten Stromrichtung, wenn die Stromanzeige eingeschaltet ist und ein Strom erfasst wird. Ein Klick auf <b>Strom</b> schaltet die Anzeige ein und klappt rechts den Tempo-Regler aus. Damit lässt sich die Bewegung von 5 bis 100 % verlangsamen. Ein weiterer Klick auf Strom schaltet sie aus. Der Regler verändert nur die Darstellung, nicht die Simulation oder Zeitrelais. Bei Wechselstrom laufen die Würfel vor und zurück. Bei Einfrieren bleibt die Animation stehen.</dd></div>
       <div><dt><svg viewBox="0 0 48 24" aria-hidden="true"><rect x="13" y="3" width="22" height="18" rx="4" fill="none" stroke="#2878ef" stroke-width="3"/></svg>Bauteilauswahl</dt><dd>Ein blauer Außenring zeigt das ausgewählte Bauteil. Beschriftungsstreifen und Rahmen verwenden eigene Auswahlgriffe.</dd></div>
       <div><dt><svg viewBox="0 0 48 24" aria-hidden="true"><circle cx="24" cy="12" r="8" fill="none" stroke="#438fff" stroke-width="3"/></svg>Klemmenauswahl</dt><dd>Blaue Klemmenringe markieren den gewählten Anschluss und die direkt durch Adern verbundenen Klemmen. Das ist keine vollständige Durchgangsprüfung.</dd></div>
@@ -222,7 +222,7 @@
   </div>
 </div>
 <script type="application/json" id="saved-state">null</script>
-<script type="module" src="verdrahtungswerkstatt/start.js?v=wechselstromrichtung"></script>
+<script type="module" src="verdrahtungswerkstatt/start.js?v=ansicht-schutz"></script>
 
 </body>
 </html>

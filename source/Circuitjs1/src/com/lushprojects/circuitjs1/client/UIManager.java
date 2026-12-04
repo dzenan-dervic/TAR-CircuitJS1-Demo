@@ -25,6 +25,7 @@ import com.google.gwt.event.logical.shared.ResizeEvent;
 import com.google.gwt.event.logical.shared.ResizeHandler;
 import com.google.gwt.http.client.URL;
 import com.google.gwt.storage.client.Storage;
+import com.google.gwt.user.client.ui.Anchor;
 import com.google.gwt.user.client.ui.Button;
 import com.google.gwt.user.client.ui.CellPanel;
 import com.google.gwt.user.client.ui.DockLayoutPanel;
@@ -42,6 +43,7 @@ import com.lushprojects.circuitjs1.client.util.PerfMonitor;
 import static com.google.gwt.event.dom.client.KeyCodes.*;
 
 public class UIManager {
+    static final int DEFAULT_SIMULATION_SPEED = 155;
 
     static UIManager theUI;
 
@@ -61,6 +63,7 @@ public class UIManager {
     MouseManager mouse;
 
     String mouseModeStr = "Select";
+    private Anchor workshopLink;
 
     // timing/frame fields
     long lastTime = 0, lastFrameTime, secTime = 0;
@@ -79,6 +82,7 @@ public class UIManager {
     VerticalPanel verticalPanel;
     CellPanel buttonPanel;
     Button layoutLockButton;
+    Button panViewButton;
     Button egtRealtimeButton;
     boolean layoutLockAvailable;
     boolean egtRealtimeAvailable;
@@ -339,11 +343,25 @@ public class UIManager {
 	layoutLockButton.setStyleName("egtLayoutLockButton");
 	layoutLockButton.addClickHandler(new ClickHandler() {
 	    public void onClick(ClickEvent event) {
-		setLayoutLocked(!menus.noEditCheckItem.getState());
+		boolean unlock = menus.noEditCheckItem.getState();
+		setLayoutLocked(!unlock);
+		if (unlock)
+		    setMouseMode(MouseManager.MODE_SELECT);
 	    }
 	});
 	verticalPanel.add(layoutLockButton);
-	setLayoutLockAvailable(forceNoEdit);
+	setLayoutLockAvailable(false);
+
+	panViewButton = new Button(Locale.LS("Pan view"));
+	panViewButton.setStyleName("egtLayoutLockButton");
+	panViewButton.getElement().setAttribute("aria-pressed", "false");
+	panViewButton.addClickHandler(new ClickHandler() {
+	    public void onClick(ClickEvent event) {
+		setMouseMode(mouse.mouseMode == MouseManager.MODE_DRAG_ALL
+			? MouseManager.MODE_SELECT : MouseManager.MODE_DRAG_ALL);
+	    }
+	});
+	verticalPanel.add(panViewButton);
 
 	egtRealtimeButton = new Button();
 	egtRealtimeButton.setStyleName("egtRealtimeButton");
@@ -371,8 +389,7 @@ public class UIManager {
 	verticalPanel.add(l = new Label(Locale.LS("Simulation Speed")));
 	l.addStyleName("topSpace");
 
-	// was max of 140
-	verticalPanel.add( speedBar = new Scrollbar(Scrollbar.HORIZONTAL, 3, 1, 0, 260));
+	verticalPanel.add( speedBar = new Scrollbar(Scrollbar.HORIZONTAL, DEFAULT_SIMULATION_SPEED, 1, 0, 260));
 
 	verticalPanel.add( l = new Label(Locale.LS("Current Speed")));
 	l.addStyleName("topSpace");
@@ -410,6 +427,14 @@ public class UIManager {
 	//        titleLabel.setFont(f);
 	verticalPanel.add(l);
 	verticalPanel.add(titleLabel);
+	if (!hideSidebar) {
+	    workshopLink = new Anchor(Locale.LS("Open in Wiring Workshop"));
+	    workshopLink.setTarget("_blank");
+	    workshopLink.getElement().setAttribute("rel", "noopener");
+	    workshopLink.getElement().setId("workshopCircuitLink");
+	    workshopLink.getElement().setAttribute("hidden", "");
+	    verticalPanel.add(workshopLink);
+	}
 
 	verticalPanel.add(iFrame = new Frame("iframe.html"));
 	iFrame.setWidth(VERTICALPANELWIDTH+"px");
@@ -717,6 +742,8 @@ public class UIManager {
             mouse.tempMouseMode == MouseManager.MODE_DRAG_POST ||
             mouse.tempMouseMode == MouseManager.MODE_DRAG_SELECTED) {
             for (CircuitElm ce : elmList) {
+                if (ce instanceof EGTFupOperandElm)
+                    continue;
                 if (ce != mouse.getMouseElm() || mouse.tempMouseMode != MouseManager.MODE_DRAG_POST) {
                     g.setColor(Color.gray);
                     g.fillOval(ce.x - 3, ce.y - 3, 7, 7);
@@ -948,11 +975,12 @@ public class UIManager {
 	menus.noEditCheckItem.setState(locked);
 	if (menus.layoutLockCheckItem != null)
 	    menus.layoutLockCheckItem.setState(locked);
+	updateConductorTools();
 	updateLayoutLockButton();
     }
 
     void setLayoutLockAvailable(boolean available) {
-	layoutLockAvailable = available || forceNoEdit;
+	layoutLockAvailable = available && !forceNoEdit;
 	if (layoutLockButton != null) {
 	    layoutLockButton.setVisible(layoutLockAvailable);
 	    updateLayoutLockButton();
@@ -1056,6 +1084,12 @@ public class UIManager {
 	    app.menus.refreshEgtLeiterWahl();
 	}
 	toolbar.highlightButton(mouseModeStr);
+	updateConductorTools();
+    }
+
+    private void updateConductorTools() {
+	if (toolbar != null)
+	    toolbar.highlightConductor(!isReadOnly() && "EGTLeitungElm".equals(mouseModeStr));
     }
 
     void pushSubcircuit(CustomCompositeElm cce, Vector<CircuitElm> allElms) {
@@ -1101,8 +1135,12 @@ public class UIManager {
 
     void setMouseMode(int mode) {
     	mouse.mouseMode = mode;
+	if (panViewButton != null)
+	    panViewButton.getElement().setAttribute("aria-pressed", String.valueOf(mode == MouseManager.MODE_DRAG_ALL));
     	if ( mode == MouseManager.MODE_ADD_ELM ) {
     		setCursorStyle("cursorCross");
+	} else if (mode == MouseManager.MODE_DRAG_ALL) {
+	    setCursorStyle("cursorGrab");
     	} else {
     		setCursorStyle("cursorPointer");
     	}
@@ -1408,6 +1446,11 @@ public class UIManager {
     }
 
     // ---- Other ----
+
+    void setWorkshopCircuit(String file) {
+	if (workshopLink != null)
+	    workshopLink.getElement().setAttribute("data-circuit-file", file == null ? "" : file);
+    }
 
     void setCircuitTitle(String s) {
 	titleLabel.setText(s == null ? s : s.replace("_", "_\u200B"));

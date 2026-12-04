@@ -64,7 +64,7 @@ class EGTDesignation {
 	Class cls = self.getClass();
 	for (int i = 0; i < list.size(); i++) {
 	    CircuitElm ce = list.elementAt(i);
-	    if (ce == self || ce.getClass() != cls)
+	    if (ce == self || (ce.getClass() != cls && !(isProtection(self) && isProtection(ce))))
 		continue;
 	    if (!(ce instanceof EGTDesignatable))
 		continue;
@@ -77,6 +77,11 @@ class EGTDesignation {
 	    if (n <= MAX_N)
 		used[n] = true;
 	}
+    }
+
+    static boolean isProtection(CircuitElm element) {
+	return element instanceof EGTSicherungElm || element instanceof EGTMotorschutzschalterElm
+		|| element instanceof EGTUeberlastHeizleiterElm || element instanceof EGTUeberlastrelaisElm;
     }
 
     static String prefixOf(String s) {

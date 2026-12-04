@@ -29,7 +29,7 @@ class EGTMotorschutzschalterElm extends ChipElm implements EGTDesignatable {
     static final String[] TOP_LABELS = { "1", "3", "5" };
     static final String[] BOTTOM_LABELS = { "2", "4", "6" };
 
-    String designation = "Q1";
+    String designation = "F1";
     String note = "";
     double iSet = DEF_ISET;
     double tripTime = DEF_TRIP_TIME;
@@ -91,7 +91,7 @@ class EGTMotorschutzschalterElm extends ChipElm implements EGTDesignatable {
 }
 
     void sanitizeParameters() {
-        if (designation == null || designation.length() == 0) designation = "Q1";
+        if (designation == null || designation.length() == 0) designation = "F1";
         if (iSet <= 0) iSet = DEF_ISET;
         if (tripTime <= 0) tripTime = DEF_TRIP_TIME;
         if (magneticMultiple < 2) magneticMultiple = DEF_MAG_MULT;

@@ -79,7 +79,7 @@ export function createContext() {
   ctx.state.currentSpeed = 25;
   ctx.config.signalColors = {green:['Grün','#37ce70'],red:['Rot','#f05252'],amber:['Gelb','#f4ca43'],blue:['Blau','#459af5'],white:['Weiß','#eff6fb'],orange:['Orange','#f79536']};
   ctx.config.buttonColors = {green:['Grün','#2f9a56','#fff','I'],red:['Rot','#c43328','#fff','O'],black:['Schwarz','#1d262c','#fff',''],white:['Weiß','#eef3f6','#1d262c','I'],yellow:['Gelb','#e6c21a','#1d262c','I']};
-  ctx.config.tagPrefixes = {changeover:['S'],crossover:['S'],junction:['X'],connector:['X'],socket:['X'],potentiometer:['R'],motion:['B'],note:['N'],timer:['K'],motorprotection:['Q'],breaker:['F'],relay:['K'],voltmeter:['V'],ammeter:['A'],contactor:['Q','K'],psu:['G'],mains:['T','U'],motor:['M'],acmotor:['M'],lineardrive:['M'],lamp:['E'],pilot:['P'],start:['S'],stop:['S'],selector:['S'],emergency:['S'],terminal:['X'],rail:['X']};
+  ctx.config.tagPrefixes = {changeover:['S'],crossover:['S'],junction:['X'],connector:['X'],socket:['X'],potentiometer:['R'],motion:['B'],note:['N'],timer:['K'],motorprotection:['F'],overload:['F'],breaker:['F'],relay:['K'],voltmeter:['V'],ammeter:['A'],contactor:['Q','K'],psu:['G'],mains:['T','U'],motor:['M'],acmotor:['M'],lineardrive:['M'],lamp:['E'],pilot:['P'],start:['S'],stop:['S'],selector:['S'],emergency:['S'],terminal:['X'],rail:['X']};
   ctx.config.tagPrefixes.resistor = ['R'];
   ctx.config.breakerRatings = [6,10,13,16,20,25,32,40,50,63];
   ctx.config.timerModes = ['Einschaltverzögert','Ausschaltverzögert','Ansprech- und rückfallverzögert','Blinkend'];

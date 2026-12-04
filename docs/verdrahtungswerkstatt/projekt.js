@@ -91,7 +91,7 @@ export function createProject(ctx) {
     const params = new URLSearchParams({
       startCircuit: circuit, lang: 'de', IECGates: 'true', running: 'false',
       editable: 'false', hideMenu: 'true', hideSidebar: 'true', hideInfoBox: 'true',
-      autoSave: 'false'
+      autoSave: 'false', v: 'ansicht-schutz'
     });
     const url = 'circuitjs.html?' + params;
     if (frame.getAttribute('src') === url) { syncReference(); return; }

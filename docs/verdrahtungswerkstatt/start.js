@@ -1,8 +1,8 @@
 // Erst alle Bereiche verbinden, dann die Oberfläche und die Bridge starten.
-import {createContext} from './zustand.js?v=20261125schuetz1';
-import {createEditor} from './editor.js?v=wechselstromrichtung';
-import {createProject} from './projekt.js?v=inst05-st1';
-import {createSimulation} from './simulation.js?v=20261125lsabgleich1';
+import {createContext} from './zustand.js?v=schutz-bmk';
+import {createEditor} from './editor.js?v=schutz-bmk';
+import {createProject} from './projekt.js?v=ansicht-schutz';
+import {createSimulation} from './simulation.js?v=ansicht-schutz';
 
 let started;
 export function bootstrap() {

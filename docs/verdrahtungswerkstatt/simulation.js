@@ -430,7 +430,7 @@ export function createSimulation(ctx) {
       try{iframe.contentWindow.oncircuitjsloaded=attached;}catch(e){}
       wait(60);
     };
-    iframe.src='circuitjs.html?v=20261002connectors1&cct='+encodeURIComponent('$ 768 0.001 10.391247 50 24 50')+'&lang=de&IECGates=true&running=false&editable=false&autoSave=false';
+    iframe.src='circuitjs.html?v=ansicht-schutz&cct='+encodeURIComponent('$ 768 0.001 10.391247 50 24 50')+'&lang=de&IECGates=true&running=false&editable=false&autoSave=false';
   })();
   }
 

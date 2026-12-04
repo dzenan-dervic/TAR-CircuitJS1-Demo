@@ -7,10 +7,14 @@ public class JSInterface {
 
     CirSim app;
     EGTWorkbenchBridge workbench;
+    EGTPumpBridge pump;
+    EGTTorBridge tor;
 
     JSInterface(CirSim app) {
 	this.app = app;
 	workbench = new EGTWorkbenchBridge(app);
+	pump = new EGTPumpBridge(app);
+	tor = new EGTTorBridge(app);
     }
 
     void setExtVoltage(String name, double v) {
@@ -55,6 +59,116 @@ public class JSInterface {
     // Delegate methods for JSNI access
     void setSimRunning(boolean run) { app.setSimRunning(run); }
     boolean simIsRunning() { return app.simIsRunning(); }
+    boolean prepareReference() {
+	if (app.elmList.isEmpty())
+	    return false;
+	app.menus.dotsCheckItem.setState(true);
+	workbenchSetRealtime(true);
+	return true;
+    }
+
+    void setReferencePressed(String designation, boolean pressed) {
+	boolean changed = false;
+	for (CircuitElm element : app.elmList) {
+	    if (!(element instanceof EGTTasterElm))
+		continue;
+	    EGTTasterElm taster = (EGTTasterElm) element;
+	    if (designation.equals(taster.egtDesignation()) && taster.pressed() != pressed) {
+		taster.setWorkbenchPressed(pressed);
+		changed = true;
+	    }
+	}
+	if (changed) {
+	    app.needAnalyze();
+	    app.repaint();
+	}
+    }
+
+    void setReferenceSwitch(String id, int position) {
+        for (CircuitElm e : app.elmList) {
+            if (!(e instanceof EGTDesignatable) || !id.equals(((EGTDesignatable)e).egtDesignation()))
+                continue;
+            if (e instanceof EGTSerienschalterElm) {
+                EGTSerienschalterElm pair = (EGTSerienschalterElm)e;
+                pair.closed1 = (position & 1) != 0;
+                pair.closed2 = (position & 2) != 0;
+            } else if (e instanceof EGTAusschalterElm || e instanceof EGTWechselschalterElm || e instanceof EGTKreuzschalterElm) {
+                ((SwitchElm)e).position = position;
+                e.setPoints();
+            } else continue;
+            app.needAnalyze();
+        }
+        app.repaint();
+    }
+
+    void resumeReferenceRelay(String id, boolean powered, boolean on, double elapsed) {
+        for (CircuitElm e : app.elmList) {
+            if (!(e instanceof EGTDesignatable) || !id.equals(((EGTDesignatable)e).egtDesignation()))
+                continue;
+            if (e instanceof EGTZeitrelaisSpuleElm) {
+                EGTZeitrelaisSpuleElm timer = (EGTZeitrelaisSpuleElm)e;
+                timer.coilOn = powered;
+                seedReferenceHold(timer.hold, powered, timer.nom_v / timer.resistance);
+                EGTZeitrelaisLink.State state = EGTZeitrelaisLink.get(id);
+                state.powered = powered;
+                state.timedOn = on;
+                state.mode = timer.delayMode();
+                state.waitAccum = elapsed;
+                state.lastSimTime = app.sim.t;
+            } else if (e instanceof EGTTreppenlichtElm) {
+                EGTTreppenlichtElm timer = (EGTTreppenlichtElm)e;
+                timer.timedOn = on;
+                timer.coilOn = powered;
+                timer.waitAccum = elapsed;
+                timer.lastWallMs = System.currentTimeMillis();
+                seedReferenceHold(timer.hold, powered, timer.nom_v / timer.resistance);
+            } else if (e instanceof EGTSchuetzSpuleElm) {
+                EGTSchuetzSpuleElm coil = (EGTSchuetzSpuleElm)e;
+                coil.energized = on;
+                seedReferenceHold(coil.hold, on, coil.nom_v / coil.resistance);
+                EGTSchuetzLink.refresh(app.sim);
+            }
+        }
+    }
+
+    private void seedReferenceHold(EGTSchuetzCoilHold hold, boolean powered, double nominalCurrent) {
+        hold.reset();
+        hold.on = powered;
+        hold.avgAbsI = powered ? nominalCurrent : 0;
+    }
+
+    void setReferenceBreaker(String designation, String state) {
+	for (CircuitElm element : app.elmList) {
+	    if (element instanceof EGTSicherungElm) {
+		EGTSicherungElm breaker = (EGTSicherungElm) element;
+		if (designation.equals(breaker.egtDesignation()))
+		    breaker.setReferenceState(state);
+	    }
+	}
+	app.repaint();
+    }
+
+    void resetReference() {
+	app.resetAction();
+	app.setSimRunning(false);
+    }
+
+    void panReference(double dx, double dy) {
+	app.transform[4] += dx;
+	app.transform[5] += dy;
+	app.repaint();
+    }
+
+    void zoomReference(double factor, int x, int y) {
+	double scale = Math.max(.1, Math.min(2.5, app.transform[0] * factor));
+	app.mouse.setCircuitScale(scale, x, y);
+	app.repaint();
+    }
+
+    void fitReference() {
+	app.centerCircuit();
+	app.repaint();
+    }
     void doExportAsSVGFromAPI() { app.imageExporter.doExportAsSVGFromAPI(); }
     String dumpCircuit() { return app.dumpCircuit(); }
     void importCircuitFromText(String t, boolean s) { app.importCircuitFromText(t, s); }
@@ -78,6 +192,15 @@ public class JSInterface {
     }
     String workbenchReadSnapshot() { return workbench.readSnapshot(); }
     double getTime() { return app.sim.t; }
+    String pumpReadSnapshot() { return pump.readSnapshot(); }
+    boolean pumpDeviceAction(String id, String action) { return pump.setDeviceAction(id, action); }
+    boolean pumpProcessState(String state) { return pump.setProcessState(state); }
+    void pumpSample() { pump.sample(); tor.sample(); }
+    void pumpReset() { pump.reset(); }
+    String torReadSnapshot() { return tor.readSnapshot(); }
+    boolean torDeviceAction(String id, String action) { return tor.setDeviceAction(id, action); }
+    boolean torProcessState(String state) { return tor.setProcessState(state); }
+    void torReset() { tor.reset(); }
     double getTimeStep() { return app.sim.timeStep; }
     void setTimeStep(double ts) { app.sim.timeStep = ts; }
     double getMaxTimeStep() { return app.sim.maxTimeStep; }
@@ -99,6 +222,29 @@ public class JSInterface {
 	    getCircuitAsSVG: $entry(function() { return that.@com.lushprojects.circuitjs1.client.JSInterface::doExportAsSVGFromAPI()(); } ),
 	    exportCircuit: $entry(function() { return that.@com.lushprojects.circuitjs1.client.JSInterface::dumpCircuit()(); } ),
 	    importCircuit: $entry(function(circuit, subcircuitsOnly) { return that.@com.lushprojects.circuitjs1.client.JSInterface::importCircuitFromText(Ljava/lang/String;Z)(circuit, subcircuitsOnly); }),
+	    reference: {
+		setSwitch: $entry(function(id, position) { that.@com.lushprojects.circuitjs1.client.JSInterface::setReferenceSwitch(Ljava/lang/String;I)(id, position); }),
+                resumeRelay: $entry(function(id, powered, on, elapsed) { that.@com.lushprojects.circuitjs1.client.JSInterface::resumeReferenceRelay(Ljava/lang/String;ZZD)(id, powered, on, elapsed); }),
+                prepare: $entry(function() { return that.@com.lushprojects.circuitjs1.client.JSInterface::prepareReference()(); }),
+		setPressed: $entry(function(id, pressed) { that.@com.lushprojects.circuitjs1.client.JSInterface::setReferencePressed(Ljava/lang/String;Z)(id, !!pressed); }),
+		setBreaker: $entry(function(id, state) { that.@com.lushprojects.circuitjs1.client.JSInterface::setReferenceBreaker(Ljava/lang/String;Ljava/lang/String;)(id, state); }),
+		reset: $entry(function() { that.@com.lushprojects.circuitjs1.client.JSInterface::resetReference()(); }),
+		pan: $entry(function(dx, dy) { that.@com.lushprojects.circuitjs1.client.JSInterface::panReference(DD)(dx, dy); }),
+		zoom: $entry(function(factor, x, y) { that.@com.lushprojects.circuitjs1.client.JSInterface::zoomReference(DII)(factor, x, y); }),
+		fit: $entry(function() { that.@com.lushprojects.circuitjs1.client.JSInterface::fitReference()(); })
+	    },
+	    pump: {
+		readSnapshot: $entry(function() { return JSON.parse(that.@com.lushprojects.circuitjs1.client.JSInterface::pumpReadSnapshot()()); }),
+		setDeviceAction: $entry(function(id, action) { return that.@com.lushprojects.circuitjs1.client.JSInterface::pumpDeviceAction(Ljava/lang/String;Ljava/lang/String;)(id, action); }),
+		setProcessState: $entry(function(state) { return that.@com.lushprojects.circuitjs1.client.JSInterface::pumpProcessState(Ljava/lang/String;)(JSON.stringify(state)); }),
+		reset: $entry(function() { that.@com.lushprojects.circuitjs1.client.JSInterface::pumpReset()(); })
+	    },
+	    tor: {
+		readSnapshot: $entry(function() { return JSON.parse(that.@com.lushprojects.circuitjs1.client.JSInterface::torReadSnapshot()()); }),
+		setDeviceAction: $entry(function(id, action) { return that.@com.lushprojects.circuitjs1.client.JSInterface::torDeviceAction(Ljava/lang/String;Ljava/lang/String;)(id, action); }),
+		setProcessState: $entry(function(state) { return that.@com.lushprojects.circuitjs1.client.JSInterface::torProcessState(Ljava/lang/String;)(JSON.stringify(state)); }),
+		reset: $entry(function() { that.@com.lushprojects.circuitjs1.client.JSInterface::torReset()(); })
+	    },
 	    workbench: {
 		version: $entry(function() { return that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchVersion()(); }),
 		loadProject: $entry(function(project) {
@@ -143,6 +289,7 @@ public class JSInterface {
     }-*/;
 
     native void callTimeStepHook() /*-{
+	this.@com.lushprojects.circuitjs1.client.JSInterface::pumpSample()();
 	var hook = $wnd.CircuitJS1.ontimestep;
 	if (hook)
 	    hook($wnd.CircuitJS1);

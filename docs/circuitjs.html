@@ -40,6 +40,10 @@
    cursor: crosshair;
 }
 
+.cursorGrab { cursor: grab; }
+.cursorGrab:active { cursor: grabbing; }
+.egtLayoutLockButton[aria-pressed="true"]:not(.egtLayoutLockButton-locked) { background: #d9eee8; color: #124844; }
+
 .cursorSplitter {
    cursor: row-resize;
 }
@@ -256,7 +260,7 @@
     <!-- 'nocache.js' file (also called a "selection script") is     -->
     <!-- produced by the GWT compiler in the module output directory -->
     <!-- or generated automatically in development mode.             -->
-    <script language="javascript" src="circuitjs1/circuitjs1.nocache.js?v=desktop-abgleich2"></script>
+    <script language="javascript" src="circuitjs1/circuitjs1.nocache.js?v=ansicht-schutz"></script>
     <script type="module" src="schuetz-werkstatt-link.js"></script>
 
     <!-- Include a history iframe to enable full GWT history support -->

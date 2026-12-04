@@ -47,7 +47,7 @@ export function createEditor(ctx) {
   const fmtV = v=>{const n=Number(v);return (Number.isFinite(n)?n:24).toFixed(1);};
   const isLight = m=>m.type==='lamp'||m.type==='pilot';
   const isCombinedTaster = m=>m.type==='start'||m.type==='stop';
-  const defaultPrefix = type=>['resistor','potentiometer'].includes(type)?'R':type==='motion'?'B':type==='note'?'N':type==='timer'?'K':type==='motorprotection'?'Q':type==='breaker'?'F':type==='relay'?'K':type==='voltmeter'?'V':type==='ammeter'?'A':type==='contactor'?'Q':type==='psu'?'G':type==='mains'?'T':(type==='motor'||type==='lineardrive'||type==='acmotor')?'M':type==='lamp'?'E':type==='pilot'?'P':['terminal','rail','junction','connector','socket'].includes(type)?'X':'S';
+  const defaultPrefix = type=>['resistor','potentiometer'].includes(type)?'R':type==='motion'?'B':type==='note'?'N':type==='timer'?'K':['motorprotection','overload','breaker'].includes(type)?'F':type==='relay'?'K':type==='voltmeter'?'V':type==='ammeter'?'A':type==='contactor'?'Q':type==='psu'?'G':type==='mains'?'T':(type==='motor'||type==='lineardrive'||type==='acmotor')?'M':type==='lamp'?'E':type==='pilot'?'P':['terminal','rail','junction','connector','socket'].includes(type)?'X':'S';
   function splitTag(id){const hit=String(id||'').match(/^([A-Za-z]+)(\d+)$/);return hit?{prefix:hit[1],n:Number(hit[2])}:{prefix:'',n:1};}
   function nextId(prefix){let n=1;while(ctx.state.modules.some(m=>m.id===prefix+n))n++;return prefix+n;}
   function rewriteTerm(key,from,to){if(key===from)return to;if(key.startsWith(from+'.'))return to+key.slice(from.length);return key;}

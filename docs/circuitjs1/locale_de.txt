@@ -263,6 +263,7 @@
 "Divide-by-2"="Frequenzteiler (durch 2)"
 "Divide-by-3"="Frequenzteiler (durch 3)"
 "Drag All"="Alles ziehen"
+"Pan view"="Ansicht verschieben"
 "Drag Column"="Spalte ziehen"
 "Drag Post"="Bauteilanschluss ziehen"
 "Drag Row"="Zeile ziehen"

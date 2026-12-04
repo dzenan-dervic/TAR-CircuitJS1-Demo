@@ -76,6 +76,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     public int tempMouseMode = MODE_SELECT;
     public int dragGridX, dragGridY, dragScreenX, dragScreenY, initDragGridX, initDragGridY;
     public long mouseDownTime;
+    private boolean touchMouseDown;
     public long zoomTime;
     public int mouseCursorX = -1;
     public int mouseCursorY = -1;
@@ -134,31 +135,36 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
   		clearTimeout(tmout);
   		e.preventDefault();
 
-  		if (e.timeStamp-lastTap < 300) {
+		if (e.touches.length > 1) {
+		    lastTap = undefined;
+		} else if (e.timeStamp-lastTap < 300) {
      		    etype = "dblclick";
   		} else {
   		    tmout = setTimeout(function() {
   		        mm.@com.lushprojects.circuitjs1.client.MouseManager::longPress()();
   		    }, 500);
   		}
-  		lastTap = e.timeStamp;
+		if (e.touches.length === 1)
+		    lastTap = e.timeStamp;
 
   		var touch1 = e.touches[0];
   		var touch2 = e.touches[e.touches.length-1];
   		lastScale = Math.hypot(touch1.clientX-touch2.clientX, touch1.clientY-touch2.clientY);
   		var mouseEvent = new MouseEvent(etype, {
+			detail: -1,
     			clientX: .5*(touch1.clientX+touch2.clientX),
     			clientY: .5*(touch1.clientY+touch2.clientY)
   		});
-  		cv.dispatchEvent(mouseEvent);
-  		if (e.touches.length > 1)
-  		    mm.@com.lushprojects.circuitjs1.client.MouseManager::twoFingerTouch(II)(mouseEvent.clientX, mouseEvent.clientY - cv.getBoundingClientRect().y);
+		if (e.touches.length > 1)
+		    mm.@com.lushprojects.circuitjs1.client.MouseManager::twoFingerTouch(II)(mouseEvent.clientX - cv.getBoundingClientRect().left, mouseEvent.clientY - cv.getBoundingClientRect().top);
+		else
+		    cv.dispatchEvent(mouseEvent);
 	}, false);
 	cv.addEventListener("touchend", function (e) {
   		var mouseEvent = new MouseEvent("mouseup", {});
   		e.preventDefault();
   		clearTimeout(tmout);
-  		cv.dispatchEvent(mouseEvent);
+		cv.dispatchEvent(mouseEvent);
 	}, false);
 	cv.addEventListener("touchmove", function (e) {
   		e.preventDefault();
@@ -174,7 +180,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     			clientX: .5*(touch1.clientX+touch2.clientX),
     			clientY: .5*(touch1.clientY+touch2.clientY)
   		});
-  		cv.dispatchEvent(mouseEvent);
+		cv.dispatchEvent(mouseEvent);
 	}, false);
 
 	// Get the position of a touch relative to the canvas
@@ -188,12 +194,19 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 
     }-*/;
 
+    private static native boolean isTouchMouseEvent(NativeEvent event) /*-{
+	return event.detail === -1;
+    }-*/;
+
     void longPress() {
 	doPopupMenu();
     }
 
     void twoFingerTouch(int x, int y) {
 	tempMouseMode = MODE_DRAG_ALL;
+	mouseDragging = true;
+	dragging = true;
+	dragElm = null;
 	dragScreenX = x;
 	dragScreenY = y;
     }
@@ -216,6 +229,13 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 		return true;
 	    }
 	    return false;
+	}
+	if (mouseElm instanceof EGTSchwimmerschalterElm) {
+	    if (tempMouseMode == MODE_ADD_ELM)
+		return false;
+	    ((EGTSchwimmerschalterElm) mouseElm).toggle();
+	    sim.needAnalyze();
+	    return true;
 	}
 	if (mouseElm instanceof EGTFupEingangElm) {
 	    EGTFupEingangElm ie = (EGTFupEingangElm) mouseElm;
@@ -261,8 +281,11 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     	    return;
     	}
     	boolean changed = false;
-    	if (dragElm != null)
-    	    dragElm.drag(gx, gy);
+        if (dragElm != null) {
+            dragElm.drag(gx, gy);
+            if (dragElm instanceof WireElm)
+                EGTFupOperandElm.snapWireEndpoint((WireElm) dragElm, 1, gx, gy, ui.elmList);
+        }
     	boolean success = true;
     	switch (tempMouseMode) {
     	case MODE_DRAG_ALL:
@@ -288,7 +311,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     		else if (!ui.isReadOnly()) {
     		    // wait short delay before dragging.  This is to fix problem where switches were accidentally getting
     		    // dragged when tapped on mobile devices
-    		    if (System.currentTimeMillis()-mouseDownTime < 150)
+		    if (touchMouseDown && System.currentTimeMillis()-mouseDownTime < 150)
     			return;
 
     		    if (mouseElm instanceof RoutedWireElm) {
@@ -464,6 +487,11 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     	int dy = y-dragGridY;
     	if (dx == 0 && dy == 0)
     		return;
+
+	if (mouseElm instanceof BoxElm) {
+	    mouseElm.movePoint(draggingPost, dx, dy);
+	    return;
+	}
 
     	if (all) {
     	    // go through all elms
@@ -840,7 +868,15 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 		for (var i = 0; i < popups.length; i++)
 		    clamp(popups[i]);
 	    });
-	    $wnd.__circuitSubmenuObserver.observe($doc.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
+	    if ($doc.body) {
+	        try {
+	            $wnd.__circuitSubmenuObserver.observe($doc.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
+	        } catch (error) {
+	            // The embedded GWT document can disappear during a lesson change.
+	            $wnd.__circuitSubmenuObserver.disconnect();
+	            if (error.name != 'TypeError') throw error;
+	        }
+	    }
 	} else {
 	    if ($wnd.__circuitSubmenuObserver) {
 		$wnd.__circuitSubmenuObserver.disconnect();
@@ -986,6 +1022,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     	menuX = menuClientX = e.getX();
     	menuY = menuClientY = e.getY();
     	mouseDownTime = System.currentTimeMillis();
+	touchMouseDown = isTouchMouseEvent(e.getNativeEvent());
 
     	// maybe someone did copy in another window?  should really do this when
     	// window receives focus
@@ -1023,6 +1060,13 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 
 	if (ui.isReadOnly() && tempMouseMode != MODE_DRAG_ALL)
 	    tempMouseMode = MODE_SELECT;
+
+	if (tempMouseMode == MODE_DRAG_ALL) {
+	    dragScreenX = e.getX();
+	    dragScreenY = e.getY();
+	    dragging = true;
+	    return;
+	}
 
 	if (!(sim.dialogIsShowing()) && ((sim.scopeManager.scopeSelected != -1 && sim.scopeManager.scopes[sim.scopeManager.scopeSelected].cursorInSettingsWheel()) ||
 		( sim.scopeManager.scopeSelected == -1 && mouseElm instanceof ScopeElm && ((ScopeElm)mouseElm).elmScope.cursorInSettingsWheel()))){
@@ -1113,6 +1157,12 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 
 	try {
 	    dragElm = sim.constructElement(ui.mouseModeStr, x0, y0);
+            if (dragElm instanceof WireElm) {
+                EGTFupOperandElm.snapWireEndpoint((WireElm) dragElm, 0, gx, gy, ui.elmList);
+                dragElm.x2 = dragElm.x;
+                dragElm.y2 = dragElm.y;
+                dragElm.setPoints();
+            }
 	    EGTDesignation.assignOnPlace(dragElm);
 	} catch (Exception ex) {
 	    sim.debugger();
@@ -1166,10 +1216,14 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     	dragging = false;
     	boolean circuitChanged = false;
     	// auto-split wires when a post is dragged onto a wire's interior
-    	if (draggingPost >= 0 && mouseElm != null) {
+        if (draggingPost >= 0 && mouseElm != null && !(mouseElm instanceof BoxElm)) {
     	    Point p = mouseElm.getPost(draggingPost);
     	    if (p != null && splitAt(p.x, p.y))
     		circuitChanged = true;
+            if (mouseElm instanceof WireElm) {
+                WireElm.connectStraightWireJunctions(ui.elmList);
+                circuitChanged = true;
+            }
     	}
     	if (heldSwitchElm != null) {
     		heldSwitchElm.mouseUp();
@@ -1197,6 +1251,8 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     			splitAt(dragElm.x2, dragElm.y2);
     			ui.elmList.addElement(dragElm);
     			dragElm.draggingDone();
+                        if (dragElm instanceof WireElm)
+                            WireElm.connectStraightWireJunctions(ui.elmList);
     			circuitChanged = true;
     			sim.undoManager.writeRecoveryToStorage();
     			sim.unsavedChanges = true;
@@ -1256,6 +1312,10 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     void setCircuitScale(double newScale, boolean menu) {
 	int constX = !menu ? mouseCursorX : sim.circuitArea.width/2;
 	int constY = !menu ? mouseCursorY : sim.circuitArea.height/2;
+	setCircuitScale(newScale, constX, constY);
+    }
+
+    void setCircuitScale(double newScale, int constX, int constY) {
 	int cx = inverseTransformX(constX);
 	int cy = inverseTransformY(constY);
 	sim.transform[0] = sim.transform[3] = newScale;
