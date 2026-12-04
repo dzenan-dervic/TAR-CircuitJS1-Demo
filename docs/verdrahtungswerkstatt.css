@@ -1095,9 +1095,7 @@ button.parts-tab:focus-visible,button.inspector-tab:focus-visible {outline: 3px 
 .socket-terminal-bank .terminal-cell:nth-child(2) .terminal-label{color:#175287}.socket-terminal-bank .terminal-cell:nth-child(3) .terminal-label{color:#325122;background:repeating-linear-gradient(135deg,#e1ce5b 0 5px,#c8ddab 5px 10px);padding:0 4px;border-radius:2px}
 .socket .state-label,.junction .state-label,.changeover .state-label,.crossover .state-label{font-size:11px;min-height:24px;line-height:1.5}
 
-.wire-volt.volt-live,.voltage-legend-glow{stroke-width:14;stroke-linecap:round;stroke:#2889ff;filter:blur(3.5px) drop-shadow(0 0 5px #1769e6bf);opacity:.85}
-.wire-highlight.volt-live{stroke:#79b9ff;stroke-width:2;filter:drop-shadow(0 0 2px #1769e6bf)}
-.wire-highlight.volt-live.hot{stroke:#79b9ff;stroke-width:2.2}
+.wire-volt.volt-live,.voltage-legend-glow{stroke-width:10;stroke-linecap:round;stroke:#2889ff;filter:blur(2.5px) drop-shadow(0 0 4px #1769e680);opacity:.72}
 .view-controls #showVoltage[aria-pressed=true]{background:#e4f2ef;border-color:#4d8276;color:#23564b}
 
 .module .state-label{display:none}
