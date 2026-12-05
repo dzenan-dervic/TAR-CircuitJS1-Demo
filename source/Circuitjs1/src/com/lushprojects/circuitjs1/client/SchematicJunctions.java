@@ -10,7 +10,7 @@ import java.util.Map;
 final class SchematicJunctions {
     private static final double GAP_RADIUS = 7;
     private final Map<CircuitElm, List<Crossing>> gaps = new HashMap<>();
-    private final Map<Point, List<Point>> junctions = new HashMap<>();
+    private final HashSet<Point> junctions = new HashSet<>();
     private Point selected;
 
     void rebuild(List<CircuitElm> elements) {
@@ -39,25 +39,18 @@ final class SchematicJunctions {
             }
         }
         for (Map.Entry<Point, Integer> entry : branches.entrySet())
-            if (entry.getValue() >= 3) junctions.put(entry.getKey(), new ArrayList<Point>());
-        if (!junctions.containsKey(selected)) selected = null;
+            if (entry.getValue() >= 3) junctions.add(entry.getKey());
+        if (!junctions.contains(selected)) selected = null;
         for (int i = 0; i < segments.size(); i++) {
             Segment first = segments.get(i);
-            addNeighbor(first.a, first.b);
-            addNeighbor(first.b, first.a);
             for (int j = i + 1; j < segments.size(); j++) {
                 Segment second = segments.get(j);
                 if (first.owner == second.owner) continue;
                 Crossing cross = first.intersect(second);
-                if (cross != null && !junctions.containsKey(new Point((int) Math.round(cross.x), (int) Math.round(cross.y))))
+                if (cross != null && !junctions.contains(new Point((int) Math.round(cross.x), (int) Math.round(cross.y))))
                     addGap(first.owner, cross);
             }
         }
-    }
-
-    private void addNeighbor(Point at, Point other) {
-        List<Point> points = junctions.get(at);
-        if (points != null && !at.equals(other) && !points.contains(other)) points.add(other);
     }
 
     private void addGap(CircuitElm wire, Crossing cross) {
@@ -93,7 +86,7 @@ final class SchematicJunctions {
     void selectNear(int x, int y, double radius) {
         selected = null;
         double nearest = radius;
-        for (Point point : junctions.keySet()) {
+        for (Point point : junctions) {
             double distance = Math.hypot(point.x - x, point.y - y);
             if (distance > nearest) continue;
             selected = point;
@@ -103,14 +96,13 @@ final class SchematicJunctions {
 
     void draw(Graphics g) {
         g.setColor(CircuitElm.whiteColor);
-        for (Point point : junctions.keySet())
+        for (Point point : junctions)
             g.fillOval(point.x - 4, point.y - 4, 9, 9);
         if (selected == null) return;
         g.save();
         g.setColor(CircuitElm.selectColor);
         g.setLineWidth(1.5);
         drawRing(g, selected, 9);
-        for (Point point : junctions.get(selected)) drawRing(g, point, 5);
         g.restore();
     }
 
