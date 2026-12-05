@@ -1095,6 +1095,8 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 
 	int gx = inverseTransformX(e.getX());
 	int gy = inverseTransformY(e.getY());
+	if (tempMouseMode == MODE_SELECT)
+	    ui.junctions.selectNear(gx, gy, 9 / sim.transform[0]);
 	if (doSwitch(gx, gy)) {
 	    // do this BEFORE we change the mouse mode to MODE_DRAG_POST!  Or else logic inputs
 	    // will add dots to the whole circuit when we click on them!

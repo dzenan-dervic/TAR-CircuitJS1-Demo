@@ -96,6 +96,7 @@ public class UIManager {
     LoadFile loadFileInput;
     Frame iFrame;
     Vector<CircuitElm> elmList;
+    final SchematicJunctions junctions = new SchematicJunctions();
     /** URL ?editable=false: Lage bleibt gesperrt, Schaltungsflag darf nicht entsperren. */
     boolean forceNoEdit = false;
 
@@ -728,13 +729,14 @@ public class UIManager {
             if (menus.powerCheckItem.getState())
                 g.setColor(Color.gray);
 
-            ce.draw(g);
+            junctions.drawElement(g, ce);
         }
         perfmon.stopContext();
 
         if (mouse.mouseMode != MouseManager.MODE_DRAG_ROW && mouse.mouseMode != MouseManager.MODE_DRAG_COLUMN) {
             for (int i = 0; i != app.postDrawList.size(); i++)
                 CircuitElm.drawPost(g, app.postDrawList.get(i));
+            junctions.draw(g);
         }
 
         if (mouse.tempMouseMode == MouseManager.MODE_DRAG_ROW ||

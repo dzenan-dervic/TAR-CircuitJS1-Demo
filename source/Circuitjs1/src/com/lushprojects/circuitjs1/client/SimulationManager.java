@@ -814,6 +814,7 @@ public class SimulationManager {
 	app.setStopElm(null, null);
 	elmList = app.elmList;
 	if (elmList.isEmpty()) {
+	    app.ui.junctions.rebuild(app.ui.elmList);
 	    app.postDrawList = new Vector<Point>();
 	    app.badConnectionList = new Vector<Point>();
 	    return;
@@ -1052,6 +1053,7 @@ public class SimulationManager {
     void makePostDrawList() {
         HashMap<Point,Integer> postCountMap = new HashMap<Point,Integer>();
 	Vector<CircuitElm> drawList = app.ui.elmList;
+	app.ui.junctions.rebuild(drawList);
 	int i, j;
 	for (i = 0; i != drawList.size(); i++) {
 	    CircuitElm ce = drawList.get(i);
