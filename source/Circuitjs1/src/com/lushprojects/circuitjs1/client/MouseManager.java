@@ -89,6 +89,8 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     public int dragGridX, dragGridY, dragScreenX, dragScreenY, initDragGridX, initDragGridY;
     public long mouseDownTime;
     private boolean touchMouseDown;
+    private int pressX, pressY;
+    private boolean passedDragThreshold;
     public long zoomTime;
     public int mouseCursorX = -1;
     public int mouseCursorY = -1;
@@ -129,6 +131,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	cv.addMouseWheelHandler(this);
 	registerControlPanBlur();
 	registerTrackpad(cv.getCanvasElement());
+	registerOutsideRelease(cv.getCanvasElement());
     }
 
     private native void registerTrackpad(CanvasElement canvas) /*-{
@@ -141,10 +144,9 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	    return ui.@com.lushprojects.circuitjs1.client.UIManager::trackpadMode;
 	}
 	function zoom(factor, event) {
-	    var rect = canvas.getBoundingClientRect();
-	    var x = typeof event.clientX === "number" ? event.clientX - rect.left : rect.width / 2;
-	    var y = typeof event.clientY === "number" ? event.clientY - rect.top : rect.height / 2;
-	    mouse.@com.lushprojects.circuitjs1.client.MouseManager::zoomTrackpad(DII)(factor, x, y);
+	    var x = typeof event.offsetX === "number" ? event.offsetX : canvas.clientWidth / 2;
+	    var y = typeof event.offsetY === "number" ? event.offsetY : canvas.clientHeight / 2;
+	    mouse.@com.lushprojects.circuitjs1.client.MouseManager::zoomTrackpad(DDD)(factor, x, y);
 	}
 	canvas.addEventListener("wheel", $entry(function(event) {
 	    var setting = mode();
@@ -190,13 +192,31 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	sim.repaint();
     }
 
-    private void zoomTrackpad(double factor, int x, int y) {
+    private void zoomTrackpad(double factor, double x, double y) {
 	if (sim.dialogIsShowing() || mouseDragging) return;
 	double scale = Math.max(.2, Math.min(2.5, sim.transform[0] * factor));
 	if (scale == sim.transform[0]) return;
 	setCircuitScale(scale, x, y);
 	sim.repaint();
     }
+
+    private native void registerOutsideRelease(CanvasElement canvas) /*-{
+	var mouse = this;
+	$wnd.addEventListener("mouseup", $entry(function(event) {
+	    if (event.target !== canvas)
+		mouse.@com.lushprojects.circuitjs1.client.MouseManager::cancelMouseDrag()();
+	}), true);
+    }-*/;
+
+    private void cancelMouseDrag() {
+	if (!mouseDragging || touchMouseDown) return;
+	resetControlPan();
+	cancelTouchGesture();
+    }
+
+    private static native boolean hasPressedButton(NativeEvent event) /*-{
+	return typeof event.buttons !== "number" || event.buttons !== 0;
+    }-*/;
 
     private native void registerControlPanBlur() /*-{
 	var mouse = this;
@@ -882,7 +902,12 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	updateControlPan(e.getNativeEvent());
     	mouseCursorX=e.getX();
     	mouseCursorY=e.getY();
+	if (!touchMouseDown && !hasPressedButton(e.getNativeEvent())) cancelMouseDrag();
     	if (mouseDragging) {
+	    if (!touchMouseDown && tempMouseMode == MODE_SELECT && !passedDragThreshold) {
+		if (Math.hypot(e.getX() - pressX, e.getY() - pressY) < 5) return;
+		passedDragThreshold = true;
+	    }
 		if (workbenchWireStart != null) {
 		    sim.repaint();
 		    return;
@@ -947,14 +972,13 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     // need to break this out into a separate routine to handle selection,
     // since we don't get mouse move events on mobile
     public void mouseSelect(MouseEvent<?> e) {
-    	//	The following is in the original, but seems not to work/be needed for GWT
-    	//    	if (e.getNativeButton()==NativeEvent.BUTTON_LEFT)
-    	//	    return;
+	mouseSelectAt(e.getX(), e.getY(), e.isShiftKeyDown());
+    }
+
+    private void mouseSelectAt(int sx, int sy, boolean shiftHeld) {
     	CircuitElm newMouseElm=null;
-    	mouseCursorX=e.getX();
-    	mouseCursorY=e.getY();
-    	int sx = e.getX();
-    	int sy = e.getY();
+	mouseCursorX=sx;
+	mouseCursorY=sy;
     	int gx = inverseTransformX(sx);
     	int gy = inverseTransformY(sy);
    // 	console("Settingd draggridx in mouseEvent");
@@ -1032,17 +1056,22 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     		}
     	}
     	sim.repaint();
-    	netHighlightKeyHeld = e.isShiftKeyDown();
+	netHighlightKeyHeld = shiftHeld;
     	setMouseElm(newMouseElm);
     }
 
     public void onContextMenu(ContextMenuEvent e) {
     	e.preventDefault();
-        if (e.getNativeEvent().getCtrlKey() && !e.getNativeEvent().getShiftKey())
-            return;
+	NativeEvent event = e.getNativeEvent();
+	boolean macSecondaryClick = sim.menus.isMac && event.getButton() == NativeEvent.BUTTON_RIGHT;
+	if (!macSecondaryClick && (controlPanDragging || (event.getCtrlKey() && !event.getShiftKey())))
+	    return;
     	if (!sim.dialogIsShowing()) {
-        	menuClientX = e.getNativeEvent().getClientX();
-        	menuClientY = e.getNativeEvent().getClientY();
+		cancelMouseDrag();
+		menuClientX = event.getClientX();
+		menuClientY = event.getClientY();
+		mouseSelectAt(menuClientX - ui.cv.getAbsoluteLeft() + Document.get().getScrollLeft(),
+			menuClientY - ui.cv.getAbsoluteTop() + Document.get().getScrollTop(), event.getShiftKey());
         	doPopupMenu();
     	}
     }
@@ -1206,6 +1235,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     	e.preventDefault();
         if (e.isControlKeyDown() && !e.isShiftKeyDown())
             return;
+	mouseSelect(e);
     	if (mouseElm == null)
     	    return;
     	if (mouseElm instanceof CustomCompositeElm) {
@@ -1298,6 +1328,9 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     	menuY = menuClientY = e.getY();
     	mouseDownTime = System.currentTimeMillis();
 	touchMouseDown = isTouchMouseEvent(e.getNativeEvent());
+	pressX = e.getX();
+	pressY = e.getY();
+	passedDragThreshold = false;
 
     	// maybe someone did copy in another window?  should really do this when
     	// window receives focus
@@ -1658,15 +1691,11 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	setCircuitScale(newScale, constX, constY);
     }
 
-    void setCircuitScale(double newScale, int constX, int constY) {
-	int cx = inverseTransformX(constX);
-	int cy = inverseTransformY(constY);
+    void setCircuitScale(double newScale, double constX, double constY) {
+	double ratio = newScale / sim.transform[0];
+	sim.transform[4] = constX + (sim.transform[4] - constX) * ratio;
+	sim.transform[5] = constY + (sim.transform[5] - constY) * ratio;
 	sim.transform[0] = sim.transform[3] = newScale;
-
-	// adjust translation to keep center of screen constant
-	// inverse transform = (x-t4)/t0
-	sim.transform[4] = constX - cx*newScale;
-	sim.transform[5] = constY - cy*newScale;
     }
 
     void scrollValues(int x, int y, int deltay) {
