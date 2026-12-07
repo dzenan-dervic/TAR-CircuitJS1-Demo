@@ -21,10 +21,14 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
     static final int MIN_H = 64;
     static final int LEAD_OUT = 16;
     static final int REALTIME_MIN_PRESS_MS = 120;
+    static final double MIN_NC_PRESS_SIM_SECONDS = 0.025;
+    static final int FLAG_PAIRED_CONTACT = 1 << 25;
+    double ncCurrent;
 
     String designation = "S";
     String note = "";
     long realtimePressStartedMs;
+    double pressStartedSimTime;
     Timer realtimeReleaseTimer;
 
     public String egtDesignation() { return designation; }
@@ -78,8 +82,10 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 }
 
     boolean uebersicht() {
-	return (flags & EGTStyle.FLAG_UEBERSICHT) != 0;
+	return !pairedContact() && (flags & EGTStyle.FLAG_UEBERSICHT) != 0;
     }
+
+    boolean pairedContact() { return (flags & FLAG_PAIRED_CONTACT) != 0; }
 
     boolean leuchttaster() {
 	return (flags & EGTStyle.FLAG_LEUCHT) != 0;
@@ -101,6 +107,7 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 	cancelRealtimeRelease();
 	super.toggle();
 	realtimePressStartedMs = pressed() ? System.currentTimeMillis() : 0;
+	pressStartedSimTime = sim.t;
     }
 
     void setWorkbenchPressed(boolean down) {
@@ -110,18 +117,20 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
     }
 
     void mouseUp() {
-	if (!momentary || app == null || app.ui == null || !app.ui.isEgtRealtimeMode()) {
+	if (!momentary || app == null || app.ui == null) {
 	    super.mouseUp();
 	    return;
 	}
-	long elapsed = Math.max(0, System.currentTimeMillis() - realtimePressStartedMs);
-	int remaining = (int) Math.max(0, REALTIME_MIN_PRESS_MS - elapsed);
-	if (remaining == 0) {
+	if (!needsMorePressTime()) {
 	    super.mouseUp();
 	    return;
 	}
 	realtimeReleaseTimer = new Timer() {
 	    public void run() {
+		if (pressed() && needsMorePressTime()) {
+		    schedule(16);
+		    return;
+		}
 		realtimeReleaseTimer = null;
 		if (pressed()) {
 		    EGTTasterElm.super.toggle();
@@ -133,7 +142,17 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 		}
 	    }
 	};
-	realtimeReleaseTimer.schedule(remaining);
+	realtimeReleaseTimer.schedule(16);
+    }
+
+    private boolean needsMorePressTime() {
+	if (!app.simIsRunning())
+	    return false;
+	double elapsed = sim.t - pressStartedSimTime;
+	// Der Stoppimpuls muss auch bei langsamer Simulation die Spule erreichen.
+	return (isNC() && elapsed >= 0 && elapsed < MIN_NC_PRESS_SIM_SECONDS)
+	    || (app.ui.isEgtRealtimeMode()
+		&& System.currentTimeMillis() - realtimePressStartedMs < REALTIME_MIN_PRESS_MS);
     }
 
     void reset() {
@@ -156,7 +175,7 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 	    posts[i] = new Point();
     }
 
-    int getPostCount() { return uebersicht() ? 1 : 2; }
+    int getPostCount() { return pairedContact() ? 4 : (uebersicht() ? 1 : 2); }
 
     Point getPost(int n) {
 	if (posts == null || n < 0 || n >= posts.length)
@@ -185,6 +204,8 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 	    XMLSerializer.dumpAttr(elem, "leucht", 1);
 	if (isNC())
 	    XMLSerializer.dumpAttr(elem, "nc", 1);
+	if (pairedContact())
+	    XMLSerializer.dumpAttr(elem, "paired", 1);
     }
 
     void undumpXml(XMLDeserializer xml) {
@@ -208,6 +229,10 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 	else
 	    flags &= ~EGTStyle.FLAG_TASTER_NC;
 	momentary = true;
+	if (xml.parseIntAttr("paired", pairedContact() ? 1 : 0) != 0)
+	    flags |= FLAG_PAIRED_CONTACT;
+	else
+	    flags &= ~FLAG_PAIRED_CONTACT;
 	allocPosts();
 	allocNodes();
 	setPoints();
@@ -240,6 +265,18 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 	bodyRight = Math.max(x, x2);
 	bodyTop = Math.min(y, y2);
 	bodyBottom = Math.max(y, y2);
+	if (pairedContact()) {
+	    bodyRight = Math.max(bodyRight, bodyLeft + 128);
+	    bodyBottom = Math.max(bodyBottom, bodyTop + 64);
+	    for (int i = 0; i < 4; i++) {
+		posts[i].x = snapGrid(bodyLeft + (i < 2 ? 32 : 96));
+		posts[i].y = snapGrid((i % 2 == 0) ? bodyTop - 16 : bodyBottom + 16);
+	    }
+	    point1 = posts[0];
+	    point2 = posts[1];
+	    setBbox(bodyLeft - 16, posts[0].y - 32, bodyRight + 16, posts[1].y + 24);
+	    return;
+	}
 	int cx = snapGrid((bodyLeft + bodyRight) / 2);
 	int lead = Math.max(LEAD_OUT, (bodyBottom - bodyTop) / 8);
 	lead = snapGrid(lead);
@@ -263,6 +300,9 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
     }
 
     boolean getConnection(int n1, int n2) {
+	if (pairedContact())
+	    return EGTSchuetzLink.pinPair(n1, n2, 0, 1) ? pressed()
+		: EGTSchuetzLink.pinPair(n1, n2, 2, 3) && !pressed();
 	if (uebersicht())
 	    return false;
 	return contactClosed();
@@ -272,6 +312,12 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
     boolean isRemovableWire() { return false; }
 
     void stamp() {
+	if (pairedContact()) {
+	    int first = pressed() ? 0 : 2;
+	    sim.stampResistor(nodes[first], nodes[first + 1],
+		    resistance > 0 ? resistance : EGTSchuetzLink.R_ON);
+	    return;
+	}
 	if (uebersicht() || !contactClosed())
 	    return;
 	double r = resistance > 0 ? resistance : EGTSchuetzLink.R_ON;
@@ -279,6 +325,12 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
     }
 
     void calculateCurrent() {
+	if (pairedContact()) {
+	    double r = resistance > 0 ? resistance : EGTSchuetzLink.R_ON;
+	    current = pressed() ? (volts[0] - volts[1]) / r : 0;
+	    ncCurrent = pressed() ? 0 : (volts[2] - volts[3]) / r;
+	    return;
+	}
 	if (uebersicht() || !contactClosed()) {
 	    current = 0;
 	    return;
@@ -294,14 +346,48 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 			     bodyRight - bodyLeft, bodyBottom - bodyTop);
     }
 
+    double getCurrentIntoNode(int n) {
+	if (!pairedContact()) return super.getCurrentIntoNode(n);
+	double value = n < 2 ? current : ncCurrent;
+	return (n % 2 == 0) ? -value : value;
+    }
+
     void draw(Graphics g) {
 	setPoints();
 	Color stroke = needsHighlight() ? selectColor : lightGrayColor;
-	if (uebersicht())
+	if (pairedContact())
+	    drawPaired(g, stroke);
+	else if (uebersicht())
 	    drawUebersicht(g, stroke);
 	else
 	    drawZh(g, stroke);
 	drawPosts(g);
+    }
+
+    void drawPaired(Graphics g, Color stroke) {
+	int top = bodyTop + 16, bottom = bodyBottom - 16;
+	int mid = (top + bottom) / 2;
+	g.setColor(stroke);
+	g.setLineWidth(2);
+	g.drawRect(bodyLeft, bodyTop, bodyRight - bodyLeft, bodyBottom - bodyTop);
+	for (int i = 0; i < 2; i++) {
+	    int cx = posts[i * 2].x;
+	    g.drawLine(cx, posts[i * 2].y, cx, top);
+	    g.drawLine(cx, bottom, cx, posts[i * 2 + 1].y);
+	    if (i == 0) EGTStyle.drawNoContact(g, cx, top, bottom, pressed(), stroke);
+	    else EGTStyle.drawNcContact(g, cx, top, bottom, !pressed(), stroke);
+	}
+	// Beide Kontakte gehören zu demselben Taststößel.
+	EGTStyle.drawTastBetaetigung(g, posts[0].x - 8, mid, 24, stroke);
+	g.setLineDash(5, 3);
+	g.drawLine(posts[0].x - 8, mid, posts[2].x - 8, mid);
+	g.setLineDash(0, 0);
+	g.setLineWidth(1);
+	g.setFont(EGTStyle.pinLabelFont());
+	String[] numbers = { "13", "14", "21", "22" };
+	for (int i = 0; i < 4; i++)
+	    EGTStyle.drawPinLabelBeside(g, this, posts[i].x, posts[i].y, numbers[i], whiteColor);
+	EGTStyle.drawDesigAndNote(g, this, designation, bodyLeft, posts[0].y - 20);
     }
 
     void drawZh(Graphics g, Color stroke) {
@@ -350,27 +436,39 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 
 	g.setFont(EGTStyle.pinLabelFont());
 	g.setColor(whiteColor);
-	EGTStyle.drawPinLabelBeside(g, this, posts[0].x, posts[0].y, "1",
-				    whiteColor);
-	EGTStyle.drawPinLabelBeside(g, this, posts[1].x, posts[1].y, "L",
-				    whiteColor);
+        boolean linked = label != null;
+        EGTStyle.drawPinLabelBeside(g, this, posts[0].x, posts[0].y,
+                linked ? (isNC() ? "21" : "13") : "1", whiteColor);
+        EGTStyle.drawPinLabelBeside(g, this, posts[1].x, posts[1].y,
+                linked ? (isNC() ? "22" : "14") : "L", whiteColor);
 
-	EGTStyle.drawDesigAndNote(g, this, designation, right + 8, top + 14);
-	int tw = EGTStyle.measureDesigNote(g, this, designation);
-	String st = (isNC() ? "Öffner" : "Schließer") + " · "
-		+ (pressed() ? "gedrückt"
-			     : (isNC() ? "geschlossen" : "offen"));
-	if (leuchttaster())
-	    st += " · beleuchtet";
-	int twSt = (int) g.context.measureText(st).getWidth();
-	g.drawString(st, right + 8, bottom - 6);
-	adjustBbox(left, posts[0].y - 22,
-		   right + Math.max(tw, twSt) + 16, posts[1].y + 18);
+        if (linked) {
+            EGTStyle.drawDesigAndNote(g, this, designation, left + 4, top + 13);
+        } else {
+            EGTStyle.drawDesigAndNote(g, this, designation, right + 8, top + 14);
+            int tw = EGTStyle.measureDesigNote(g, this, designation);
+            String st = (isNC() ? "Öffner" : "Schließer") + " · "
+                + (pressed() ? "gedrückt"
+                         : (isNC() ? "geschlossen" : "offen"));
+            if (leuchttaster())
+                st += " · beleuchtet";
+            int twSt = (int) g.context.measureText(st).getWidth();
+            g.drawString(st, right + 8, bottom - 6);
+            adjustBbox(left, posts[0].y - 22,
+                   right + Math.max(tw, twSt) + 16, posts[1].y + 18);
+        }
 	g.setLineWidth(1.0);
 
 	if (closed && Math.abs(current) >= EGTStyle.I_DOT_MIN) {
 	    curcount = updateDotCount(current, curcount);
-	    drawDots(g, posts[0], posts[1], curcount);
+	    if (isNC()) {
+		EGTStyle.drawDotsAlong(this, g, curcount, new Point[] {
+		    posts[0], new Point(cx, contactTop), new Point(tipX, tipY),
+		    new Point(cx, pivotY), posts[1]
+		});
+	    } else {
+		drawDots(g, posts[0], posts[1], curcount);
+	    }
 	} else
 	    curcount = 0;
     }
@@ -406,6 +504,13 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
     }
 
     void getInfo(String arr[]) {
+	if (pairedContact()) {
+	    arr[0] = "EGT-Taster (" + designation + ") [Schließer + Öffner]";
+	    arr[1] = pressed() ? "gedrückt" : "losgelassen";
+	    arr[2] = "13–14 = " + (pressed() ? "geschlossen" : "offen");
+	    arr[3] = "21–22 = " + (pressed() ? "offen" : "geschlossen");
+	    return;
+	}
 	arr[0] = "EGT-Taster (" + designation + ")"
 		+ (isNC() ? " [Öffner]" : " [Schließer]")
 		+ (uebersicht() ? " [Übersicht]" : " [ZH]")
@@ -413,8 +518,8 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 	arr[1] = pressed() ? "gedrückt"
 			  : (isNC() ? "geschlossen" : "offen");
 	if (!uebersicht()) {
-	    arr[2] = "1 = " + getVoltageText(volts[0]);
-	    arr[3] = "L = " + getVoltageText(volts[1]);
+	    arr[2] = (label == null ? "1" : (isNC() ? "21" : "13")) + " = " + getVoltageText(volts[0]);
+	    arr[3] = (label == null ? "L" : (isNC() ? "22" : "14")) + " = " + getVoltageText(volts[1]);
 	} else {
 	    arr[2] = "Anschluss = " + getVoltageText(volts[0]);
 	}
@@ -435,6 +540,8 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 	if (n == 3)
 	    return EditInfo.createCheckbox(Locale.LS("Leuchttaster"),
 					  leuchttaster());
+	if (n == 4)
+	    return EditInfo.createCheckbox("Schließer + Öffner, gemeinsam betätigt", pairedContact());
 	return null;
     }
 
@@ -457,5 +564,12 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 	}
 	if (n == 3)
 	    flags = ei.changeFlag(flags, EGTStyle.FLAG_LEUCHT);
+	if (n == 4) {
+	    flags = ei.changeFlag(flags, FLAG_PAIRED_CONTACT);
+	    allocPosts();
+	    allocNodes();
+	    setPoints();
+	    if (CircuitElm.app != null) CircuitElm.app.needAnalyze();
+	}
     }
 }

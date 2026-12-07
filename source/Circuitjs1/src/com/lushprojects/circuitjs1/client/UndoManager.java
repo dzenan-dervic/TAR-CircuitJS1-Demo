@@ -37,14 +37,17 @@ public class UndoManager {
     private static final String PREVIOUS_RECOVERY_KEY_PREFIX = "circuitRecovery:";
     private static final String RECOVERY_KEY_PREFIX = "circuitRecovery:v2:";
     private static final String RECOVERY_TIME_SUFFIX = ":savedAt";
+    private static final long RECOVERY_MAX_AGE_MS = 24L * 60 * 60 * 1000;
 
     CirSim sim;
+    private final boolean autoSaveEnabled;
     Vector<UndoItem> undoStack, redoStack;
     String recoveryKey;
     boolean recoveryPromptHandled;
 
-    UndoManager(CirSim sim) {
+    UndoManager(CirSim sim, boolean autoSaveEnabled) {
 	this.sim = sim;
+	this.autoSaveEnabled = autoSaveEnabled;
 	undoStack = new Vector<UndoItem>();
 	redoStack = new Vector<UndoItem>();
     }
@@ -97,6 +100,11 @@ public class UndoManager {
     }
 
     void doRecover() {
+	Storage stor = Storage.getLocalStorageIfSupported();
+	if (stor != null && isRecoveryExpired(stor, getRecoveryKey())) {
+	    clearRecovery();
+	    return;
+	}
 	if (sim.recovery == null)
 	    return;
 	pushUndo();
@@ -112,6 +120,8 @@ public class UndoManager {
     }
 
     void writeRecoveryToStorage() {
+	if (!autoSaveEnabled)
+	    return;
 	sim.console("write recovery");
     	Storage stor = Storage.getLocalStorageIfSupported();
     	if (stor == null)
@@ -126,6 +136,8 @@ public class UndoManager {
     }
 
     void readRecovery() {
+	if (!autoSaveEnabled)
+	    return;
 	Storage stor = Storage.getLocalStorageIfSupported();
 	if (stor == null)
 		return;
@@ -140,6 +152,26 @@ public class UndoManager {
 	String previousKey = PREVIOUS_RECOVERY_KEY_PREFIX + getRecoveryContext();
 	stor.removeItem(previousKey);
 	stor.removeItem(previousKey + RECOVERY_TIME_SUFFIX);
+	// Auch Entwürfe anderer Beispielschaltungen dürfen nicht unbegrenzt liegen bleiben.
+	for (int i = stor.getLength() - 1; i >= 0; i--) {
+	    String key = stor.key(i);
+	    if (key != null && key.startsWith(RECOVERY_KEY_PREFIX)
+		    && !key.endsWith(RECOVERY_TIME_SUFFIX) && isRecoveryExpired(stor, key)) {
+		stor.removeItem(key);
+		stor.removeItem(key + RECOVERY_TIME_SUFFIX);
+	    }
+	}
+    }
+
+    private boolean isRecoveryExpired(Storage stor, String key) {
+	String timestamp = stor.getItem(key + RECOVERY_TIME_SUFFIX);
+	try {
+	    long savedAt = Long.parseLong(timestamp == null ? "" : timestamp);
+	    long now = System.currentTimeMillis();
+	    return savedAt <= 0 || savedAt > now || now - savedAt >= RECOVERY_MAX_AGE_MS;
+	} catch (NumberFormatException ex) {
+	    return true;
+	}
     }
 
     void scheduleRecoveryPrompt() {

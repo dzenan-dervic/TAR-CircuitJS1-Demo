@@ -44,6 +44,7 @@ class EGTSicherungElm extends ChipElm implements EGTDesignatable {
     int inA = DEF_IN;
     int charIdx = CHAR_B;
     boolean tripped;
+    private String referenceState;
     int tripReason = TRIP_NONE;
     double thermal;
     double magAccum;
@@ -259,7 +260,7 @@ class EGTSicherungElm extends ChipElm implements EGTDesignatable {
     }
 
     boolean getConnection(int n1, int n2) {
-	if (tripped)
+	if (!contactClosed())
 	    return false;
 	for (int i = 0; i < poles; i++) {
 	    if (EGTSchuetzLink.pinPair(n1, n2, 2 * i, 2 * i + 1))
@@ -274,7 +275,7 @@ class EGTSicherungElm extends ChipElm implements EGTDesignatable {
 
     void stamp() {
 	holdUntilStamp = false;
-	if (tripped)
+	if (!contactClosed())
 	    return;
 	for (int i = 0; i < poles; i++)
 	    sim.stampResistor(nodes[2 * i], nodes[2 * i + 1], R_ON);
@@ -291,7 +292,25 @@ class EGTSicherungElm extends ChipElm implements EGTDesignatable {
 	clearMeter();
     }
 
-    boolean contactClosed() { return !tripped; }
+    boolean contactClosed() {
+	return referenceState == null ? !tripped : "on".equals(referenceState);
+    }
+
+    void setReferenceState(String state) {
+	if (state.equals(referenceState))
+	    return;
+	referenceState = state;
+	holdUntilStamp = true;
+	calculateCurrent();
+	clearMeter();
+	requestAnalyze();
+    }
+
+    private String positionText() {
+	if (referenceState != null)
+	    return contactClosed() ? "I · EIN" : "tripped".equals(referenceState) ? "ausgelöst" : "O · AUS";
+	return tripped ? "ausgelöst" : "durch";
+    }
 
     void clearTrip() {
 	tripped = false;
@@ -344,7 +363,7 @@ class EGTSicherungElm extends ChipElm implements EGTDesignatable {
     }
 
     void stepFinished() {
-	if (tripped || holdUntilStamp) {
+	if (!contactClosed() || holdUntilStamp) {
 	    clearMeter();
 	    return;
 	}
@@ -364,7 +383,8 @@ class EGTSicherungElm extends ChipElm implements EGTDesignatable {
 	    }
 	    rmsTime = 0;
 	}
-	tickProtection();
+	if (referenceState == null)
+	    tickProtection();
     }
 
     void tickProtection() {
@@ -470,10 +490,30 @@ class EGTSicherungElm extends ChipElm implements EGTDesignatable {
 					pins[b].post.y, TERM_BOT[i],
 					whiteColor);
 	}
-	String st = tripped ? "ausgelöst" : "durch";
-	int[] ab = EGTStyle.drawHousingAnno(g, this, left, top, right, bottom,
-		whiteColor, designation, ratingText(), st,
-		meterText());
+	String st = positionText();
+	int[] ab;
+	if (EGTStyle.chipHasEastWestPins(this)) {
+	    ab = EGTStyle.drawHousingAnno(g, this, left, top, right, bottom,
+		whiteColor, designation, ratingText(), st, meterText());
+	} else {
+	    // Am sichtbaren Kontakt ausrichten, nicht am unsichtbaren Chiprahmen.
+	    int tx = pins[2 * (poles - 1)].post.x + 18;
+	    String noteText = EGTNote.of(this);
+	    String[] lines = noteText.length() == 0
+		? new String[] { designation, ratingText(), st, meterText() }
+		: new String[] { designation, noteText, ratingText(), st, meterText() };
+	    int width = 0;
+	    g.setColor(whiteColor);
+	    g.setFont(EGTStyle.pinLabelFont());
+	    g.context.setTextAlign("left");
+	    g.context.setTextBaseline("alphabetic");
+	    for (int line = 0; line < lines.length; line++) {
+		g.drawString(lines[line], tx, top + 14 + 14 * line);
+		width = Math.max(width, (int) g.measureWidth(lines[line]));
+	    }
+	    ab = new int[] { left, top - 16, Math.max(right, tx + width + 8),
+		Math.max(bottom, top + 14 * lines.length + 8) };
+	}
 	adjustBbox(ab[0], ab[1], ab[2], ab[3]);
 	g.setLineWidth(1.0);
 	if (!closed)
@@ -535,7 +575,7 @@ class EGTSicherungElm extends ChipElm implements EGTDesignatable {
 		    ? "ausgelöst magnetisch — Reset im Edit"
 		    : "ausgelöst thermisch — Reset im Edit";
 	else
-	    arr[2] = "durch";
+	    arr[2] = positionText();
 	arr[3] = "Magnetisch (Modell) = " + magMult() + "×In";
 	arr[4] = "Ieff = " + getCurrentText(iShow);
 	arr[5] = "Wärme " + (int) Math.round(thermal * 100) + " %";

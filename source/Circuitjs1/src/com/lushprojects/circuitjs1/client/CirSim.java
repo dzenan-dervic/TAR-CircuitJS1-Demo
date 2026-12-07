@@ -160,15 +160,15 @@ public class CirSim implements NativePreviewHandler {
 
 	
 	boolean running = true;
+	QueryParameters qp = new QueryParameters();
 
 	CircuitElm.initClass(this, sim);
 	ui = new UIManager(this);
-	undoManager = new UndoManager(this);
+	undoManager = new UndoManager(this, qp.getBooleanValue("autoSave", true));
 	undoManager.readRecovery();
 	imageExporter = new ImageExporter(this);
 	commands = new CommandManager(this);
 
-	QueryParameters qp = new QueryParameters();
 	String positiveColor = null;
 	String negativeColor = null;
 	String neutralColor = null;
@@ -445,7 +445,8 @@ public class CirSim implements NativePreviewHandler {
 	f |= sim.adjustTimeStep ? 64 : 0;
 	f |= autoDCOnReset ? 128 : 0;
 	f |= menus.noEditCheckItem.getState() ? 256 : 0;
-	f |= ui.egtRealtimeAvailable ? 512 : 0;
+	f |= ui.egtRealtimeAvailable ? CircuitLoader.FLAG_REALTIME_AVAILABLE : 0;
+	f |= ui.isEgtRealtimeMode() ? CircuitLoader.FLAG_REALTIME_ACTIVE : 0;
 	String dump = "$ " + f + " " +
 	    ui.getMaxTimeStepForDump() + " " + ui.getIterCountForDump() + " " +
 	    ui.currentBar.getValue() + " " + CircuitElm.voltageRange + " " +

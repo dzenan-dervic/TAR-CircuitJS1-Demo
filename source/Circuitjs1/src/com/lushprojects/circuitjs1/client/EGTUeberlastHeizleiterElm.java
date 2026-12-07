@@ -19,7 +19,7 @@ class EGTUeberlastHeizleiterElm extends ChipElm implements EGTUeberlastSource {
     static final double DEF_ISET = 4;
     static final double DEF_TRIP_T = 5;
     static final double R_HEAT = EGTUeberlastrelaisElm.R_HEAT;
-    static final double MAX_WALL_DT = EGTUeberlastrelaisElm.MAX_WALL_DT;
+    static final double RMS_WINDOW = .02;
 
     String designation = "F1";
     String note = "";
@@ -27,7 +27,8 @@ class EGTUeberlastHeizleiterElm extends ChipElm implements EGTUeberlastSource {
     double tripTime = DEF_TRIP_T;
     boolean tripped;
     double thermal;
-    long lastWallMs;
+    double rmsTime;
+    double rmsSquaredSum[] = new double[3];
     double poleCurrent[] = new double[3];
     double poleCurCount[] = new double[3];
 
@@ -162,36 +163,35 @@ class EGTUeberlastHeizleiterElm extends ChipElm implements EGTUeberlastSource {
 	super.reset();
 	tripped = false;
 	thermal = 0;
-	lastWallMs = 0;
+	clearRmsWindow();
 	poleCurrent[0] = poleCurrent[1] = poleCurrent[2] = 0;
     }
 
     void clearTrip() {
 	tripped = false;
 	thermal = 0;
-	lastWallMs = System.currentTimeMillis();
+	clearRmsWindow();
+    }
+
+    void clearRmsWindow() {
+        rmsTime = 0;
+        for (int phase = 0; phase < rmsSquaredSum.length; phase++)
+            rmsSquaredSum[phase] = 0;
     }
 
     void tickThermal() {
-	long now = System.currentTimeMillis();
-	boolean running = CircuitElm.app != null
-		&& CircuitElm.app.simIsRunning();
-	double dt = 0;
-	if (running && lastWallMs != 0) {
-	    dt = (now - lastWallMs) / 1000.0;
-	    if (dt < 0)
-		dt = 0;
-	    if (dt > MAX_WALL_DT)
-		dt = MAX_WALL_DT;
-	}
-	lastWallMs = now;
-	if (!running || dt <= 0 || tripped)
-	    return;
-	double iMax = Math.abs(poleCurrent[0]);
-	if (Math.abs(poleCurrent[1]) > iMax)
-	    iMax = Math.abs(poleCurrent[1]);
-	if (Math.abs(poleCurrent[2]) > iMax)
-	    iMax = Math.abs(poleCurrent[2]);
+        double dt = sim.timeStep;
+        if (tripped || dt <= 0)
+            return;
+        for (int phase = 0; phase < poleCurrent.length; phase++)
+            rmsSquaredSum[phase] += poleCurrent[phase] * poleCurrent[phase] * dt;
+        rmsTime += dt;
+        if (rmsTime < RMS_WINDOW)
+            return;
+        double iMax = Math.sqrt(Math.max(rmsSquaredSum[0],
+                Math.max(rmsSquaredSum[1], rmsSquaredSum[2])) / rmsTime);
+        dt = rmsTime;
+        clearRmsWindow();
 	double r = iMax / Math.max(iSet, 1e-6);
 	if (r >= 1.2) {
 	    thermal += dt / tripTime;
@@ -211,11 +211,15 @@ class EGTUeberlastHeizleiterElm extends ChipElm implements EGTUeberlastSource {
 	poleCurrent[0] = (volts[N_1] - volts[N_2]) / R_HEAT;
 	poleCurrent[1] = (volts[N_3] - volts[N_4]) / R_HEAT;
 	poleCurrent[2] = (volts[N_5] - volts[N_6]) / R_HEAT;
-	tickThermal();
 	EGTStyle.pinCurrentThru(pins, N_1, N_2, poleCurrent[0]);
 	EGTStyle.pinCurrentThru(pins, N_3, N_4, poleCurrent[1]);
 	EGTStyle.pinCurrentThru(pins, N_5, N_6, poleCurrent[2]);
 	current = poleCurrent[0];
+    }
+
+    void stepFinished() {
+	// Zwischen Knotenaktualisierungen kann nur eine Seite eines Pols den neuen Spannungswert haben.
+	tickThermal();
     }
 
     void boxBounds(int out[]) {

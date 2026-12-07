@@ -74,6 +74,18 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     public boolean mouseWasOverSplitter = false;
     public int mouseMode = MODE_SELECT;
     public int tempMouseMode = MODE_SELECT;
+    boolean controlPanHeld, controlPanDragging;
+    private String controlPanCursor = "";
+    CircuitElm workbenchDraggedSymbol;
+    RoutedWireElm workbenchDraggedWire;
+    ArrayList<Point> workbenchOriginalRoute;
+    int workbenchRouteIndex;
+    boolean workbenchDraggingBend;
+    RoutedWireElm workbenchHoveredWire;
+    RoutedWireElm workbenchDetachedWire;
+    String workbenchWireStart;
+    String workbenchPendingTerminal;
+    Point workbenchStartPoint;
     public int dragGridX, dragGridY, dragScreenX, dragScreenY, initDragGridX, initDragGridY;
     public long mouseDownTime;
     private boolean touchMouseDown;
@@ -115,83 +127,214 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	doTouchHandlers(this, cv.getCanvasElement());
 	cv.addDomHandler(this, ContextMenuEvent.getType());
 	cv.addMouseWheelHandler(this);
+	registerControlPanBlur();
+	registerTrackpad(cv.getCanvasElement());
     }
 
-    // install touch handlers
-    // don't feel like rewriting this in java.  Anyway, java doesn't let us create mouse
-    // events and dispatch them.
+    private native void registerTrackpad(CanvasElement canvas) /*-{
+	var mouse = this;
+	var ui = this.@com.lushprojects.circuitjs1.client.MouseManager::ui;
+	var scale = 0;
+	var touching = false;
+	var lastPan = -Infinity;
+	function mode() {
+	    return ui.@com.lushprojects.circuitjs1.client.UIManager::trackpadMode;
+	}
+	function zoom(factor, event) {
+	    var rect = canvas.getBoundingClientRect();
+	    var x = typeof event.clientX === "number" ? event.clientX - rect.left : rect.width / 2;
+	    var y = typeof event.clientY === "number" ? event.clientY - rect.top : rect.height / 2;
+	    mouse.@com.lushprojects.circuitjs1.client.MouseManager::zoomTrackpad(DII)(factor, x, y);
+	}
+	canvas.addEventListener("wheel", $entry(function(event) {
+	    var setting = mode();
+	    if (setting === "off") return;
+	    var gesture = event.deltaX !== 0 || (event.deltaMode === 0 && !Number.isInteger(event.deltaY));
+	    if (gesture) lastPan = event.timeStamp;
+	    if (setting === "auto" && !event.ctrlKey && !scale && event.timeStamp - lastPan > 160) return;
+	    event.preventDefault();
+	    event.stopImmediatePropagation();
+	    if (scale) return;
+	    var units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
+	    if (event.ctrlKey)
+		zoom(Math.exp(-event.deltaY * units / 160), event);
+	    else
+		mouse.@com.lushprojects.circuitjs1.client.MouseManager::panTrackpad(DD)(event.deltaX * units, event.deltaY * units);
+	}), {capture: true, passive: false});
+	["touchstart", "touchend", "touchcancel"].forEach(function(type) {
+	    canvas.addEventListener(type, function(event) { touching = event.touches.length > 0; }, true);
+	});
+	canvas.addEventListener("gesturestart", function(event) {
+	    if (mode() === "off" || touching) return;
+	    event.preventDefault();
+	    scale = 1;
+	});
+	canvas.addEventListener("gesturechange", $entry(function(event) {
+	    if (mode() === "off" || !scale || touching || !(event.scale > 0)) return;
+	    event.preventDefault();
+	    zoom(event.scale / scale, event);
+	    scale = event.scale;
+	}));
+	canvas.addEventListener("gestureend", function() { scale = 0; });
+	$wnd.addEventListener("blur", function() { scale = 0; });
+	$wnd.addEventListener("storage", $entry(function(event) {
+	    if (event.key === "trackpadMode" || event.key === null)
+		ui.@com.lushprojects.circuitjs1.client.UIManager::setTrackpadMode(Ljava/lang/String;)(event.newValue);
+	}));
+    }-*/;
+
+    private void panTrackpad(double x, double y) {
+	if (sim.dialogIsShowing() || mouseDragging) return;
+	sim.transform[4] -= x;
+	sim.transform[5] -= y;
+	sim.repaint();
+    }
+
+    private void zoomTrackpad(double factor, int x, int y) {
+	if (sim.dialogIsShowing() || mouseDragging) return;
+	double scale = Math.max(.2, Math.min(2.5, sim.transform[0] * factor));
+	if (scale == sim.transform[0]) return;
+	setCircuitScale(scale, x, y);
+	sim.repaint();
+    }
+
+    private native void registerControlPanBlur() /*-{
+	var mouse = this;
+	$wnd.addEventListener("blur", $entry(function() {
+	    mouse.@com.lushprojects.circuitjs1.client.MouseManager::resetControlPan()();
+	}));
+	if ($wnd.parent !== $wnd) {
+	    try {
+		var parent = $wnd.parent;
+		var syncModifiers = $entry(function(event) {
+		    mouse.@com.lushprojects.circuitjs1.client.MouseManager::updateControlPan(Lcom/google/gwt/dom/client/NativeEvent;)(event);
+		});
+		parent.addEventListener("keydown", syncModifiers, true);
+		parent.addEventListener("keyup", syncModifiers, true);
+		$wnd.addEventListener("pagehide", function(event) {
+		    if (event.persisted) return;
+		    parent.removeEventListener("keydown", syncModifiers, true);
+		    parent.removeEventListener("keyup", syncModifiers, true);
+		});
+	    } catch (ignored) {
+		// A cross-origin embed receives modifiers through its own input events.
+	    }
+	}
+    }-*/;
+
+    void updateControlPan(NativeEvent e) {
+	controlPanHeld = e.getCtrlKey() && !e.getShiftKey() && !e.getAltKey() && !e.getMetaKey();
+	paintControlPanCursor();
+    }
+
+    private void paintControlPanCursor() {
+	String cursor = controlPanDragging ? "grabbing" : controlPanHeld ? "grab" : "";
+	if (cursor.equals(controlPanCursor)) return;
+	controlPanCursor = cursor;
+	if (!cursor.isEmpty())
+	    ui.cv.getElement().getStyle().setProperty("cursor", cursor);
+	else
+	    ui.cv.getElement().getStyle().clearProperty("cursor");
+    }
+
+    private void resetControlPan() {
+	if (controlPanDragging) {
+	    mouseDragging = false;
+	    dragging = false;
+	    tempMouseMode = mouseMode;
+	}
+	controlPanHeld = controlPanDragging = false;
+	paintControlPanCursor();
+    }
+
     native static void doTouchHandlers(MouseManager mm, CanvasElement cv) /*-{
-	// Set up touch events for mobile, etc
-	var lastTap;
-	var tmout;
-	var lastScale;
+	cv.style.touchAction = "none";
+	var single = null;
+	var lastTap = null;
+	var timer;
+	var pinching = false;
+	var span = 0;
 
-	cv.addEventListener("touchstart", function (e) {
-        	mousePos = getTouchPos(cv, e);
-  		var touch = e.touches[0];
-
-  		var etype = "mousedown";
-  		lastScale = 1;
-  		clearTimeout(tmout);
-  		e.preventDefault();
-
-		if (e.touches.length > 1) {
-		    lastTap = undefined;
-		} else if (e.timeStamp-lastTap < 300) {
-     		    etype = "dblclick";
-  		} else {
-  		    tmout = setTimeout(function() {
-  		        mm.@com.lushprojects.circuitjs1.client.MouseManager::longPress()();
-  		    }, 500);
-  		}
-		if (e.touches.length === 1)
-		    lastTap = e.timeStamp;
-
-  		var touch1 = e.touches[0];
-  		var touch2 = e.touches[e.touches.length-1];
-  		lastScale = Math.hypot(touch1.clientX-touch2.clientX, touch1.clientY-touch2.clientY);
-  		var mouseEvent = new MouseEvent(etype, {
-			detail: -1,
-    			clientX: .5*(touch1.clientX+touch2.clientX),
-    			clientY: .5*(touch1.clientY+touch2.clientY)
-  		});
-		if (e.touches.length > 1)
-		    mm.@com.lushprojects.circuitjs1.client.MouseManager::twoFingerTouch(II)(mouseEvent.clientX - cv.getBoundingClientRect().left, mouseEvent.clientY - cv.getBoundingClientRect().top);
-		else
-		    cv.dispatchEvent(mouseEvent);
-	}, false);
-	cv.addEventListener("touchend", function (e) {
-  		var mouseEvent = new MouseEvent("mouseup", {});
-  		e.preventDefault();
-  		clearTimeout(tmout);
-		cv.dispatchEvent(mouseEvent);
-	}, false);
-	cv.addEventListener("touchmove", function (e) {
-  		e.preventDefault();
-  		clearTimeout(tmout);
-  		var touch1 = e.touches[0];
-  		var touch2 = e.touches[e.touches.length-1];
-	        if (e.touches.length > 1) {
-  		    var newScale = Math.hypot(touch1.clientX-touch2.clientX, touch1.clientY-touch2.clientY);
-	            mm.@com.lushprojects.circuitjs1.client.MouseManager::zoomCircuit(D)(40*(Math.log(newScale)-Math.log(lastScale)));
-	            lastScale = newScale;
-	        }
-  		var mouseEvent = new MouseEvent("mousemove", {
-    			clientX: .5*(touch1.clientX+touch2.clientX),
-    			clientY: .5*(touch1.clientY+touch2.clientY)
-  		});
-		cv.dispatchEvent(mouseEvent);
-	}, false);
-
-	// Get the position of a touch relative to the canvas
-	function getTouchPos(canvasDom, touchEvent) {
-  		var rect = canvasDom.getBoundingClientRect();
-  		return {
-    			x: touchEvent.touches[0].clientX - rect.left,
-    			y: touchEvent.touches[0].clientY - rect.top
-  		};
+	function dispatch(type, clientX, clientY) {
+	    cv.dispatchEvent(new MouseEvent(type, {clientX: clientX, clientY: clientY, detail: -1}));
 	}
 
+	function pinch(touches, beginning) {
+	    var a = touches[0], b = touches[1];
+	    var rect = cv.getBoundingClientRect();
+	    var x = (a.clientX + b.clientX) / 2 - rect.left;
+	    var y = (a.clientY + b.clientY) / 2 - rect.top;
+	    var nextSpan = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+	    if (beginning)
+		mm.@com.lushprojects.circuitjs1.client.MouseManager::twoFingerTouch(II)(x, y);
+	    else
+		mm.@com.lushprojects.circuitjs1.client.MouseManager::moveTwoFingerTouch(IID)(x, y, span > 0 && nextSpan > 0 ? nextSpan / span : 1);
+	    span = nextSpan;
+	}
+
+	cv.addEventListener("touchstart", $entry(function (e) {
+	    e.preventDefault();
+	    clearTimeout(timer);
+	    if (e.touches.length > 1) {
+		single = lastTap = null;
+		pinching = true;
+		pinch(e.touches, true);
+		return;
+	    }
+	    if (pinching) return;
+	    var touch = e.touches[0];
+	    var doubleTap = !mm.@com.lushprojects.circuitjs1.client.MouseManager::workbenchPendingTerminal
+		&& lastTap && e.timeStamp - lastTap.time < 300
+		&& Math.hypot(touch.clientX - lastTap.x, touch.clientY - lastTap.y) < 20;
+	    single = {x: touch.clientX, y: touch.clientY, moved: false};
+	    if (doubleTap) {
+		dispatch("dblclick", single.x, single.y);
+		lastTap = null;
+		single = null;
+		return;
+	    }
+	    dispatch("mousedown", single.x, single.y);
+	    timer = setTimeout($entry(function () {
+		mm.@com.lushprojects.circuitjs1.client.MouseManager::longPress()();
+	    }), 500);
+	}), {passive: false});
+
+	cv.addEventListener("touchmove", $entry(function (e) {
+	    e.preventDefault();
+	    clearTimeout(timer);
+	    if (pinching) {
+		if (e.touches.length > 1) pinch(e.touches, false);
+		return;
+	    }
+	    if (!single || !e.touches.length) return;
+	    var touch = e.touches[0];
+	    single.moved = single.moved || Math.hypot(touch.clientX - single.x, touch.clientY - single.y) > 5;
+	    dispatch("mousemove", touch.clientX, touch.clientY);
+	}), {passive: false});
+
+	cv.addEventListener("touchend", $entry(function (e) {
+	    e.preventDefault();
+	    clearTimeout(timer);
+	    if (pinching) {
+		if (!e.touches.length) {
+		    pinching = false;
+		    mm.@com.lushprojects.circuitjs1.client.MouseManager::cancelTouchGesture()();
+		}
+		return;
+	    }
+	    if (!single || !e.changedTouches.length) return;
+	    var touch = e.changedTouches[0];
+	    dispatch("mouseup", touch.clientX, touch.clientY);
+	    lastTap = single.moved ? null : {x: touch.clientX, y: touch.clientY, time: e.timeStamp};
+	    single = null;
+	}), {passive: false});
+
+	cv.addEventListener("touchcancel", $entry(function () {
+	    clearTimeout(timer);
+	    single = lastTap = null;
+	    pinching = false;
+	    mm.@com.lushprojects.circuitjs1.client.MouseManager::cancelTouchGesture()();
+	}));
     }-*/;
 
     private static native boolean isTouchMouseEvent(NativeEvent event) /*-{
@@ -199,16 +342,50 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     }-*/;
 
     void longPress() {
+	if (workbenchWireStart != null || isWorkbenchDragging() || tempMouseMode == MODE_DRAG_ALL) return;
 	doPopupMenu();
     }
 
     void twoFingerTouch(int x, int y) {
+	cancelTouchGesture();
 	tempMouseMode = MODE_DRAG_ALL;
 	mouseDragging = true;
 	dragging = true;
 	dragElm = null;
 	dragScreenX = x;
 	dragScreenY = y;
+    }
+
+    void moveTwoFingerTouch(int x, int y, double ratio) {
+	double newScale = Math.max(.2, Math.min(2.5, sim.transform[0] * ratio));
+	if (newScale != sim.transform[0]) setCircuitScale(newScale, dragScreenX, dragScreenY);
+	dragAll(x, y);
+	sim.repaint();
+    }
+
+    void cancelTouchGesture() {
+	cancelWorkbenchConnection();
+	finishWorkbenchDrag();
+	if (heldSwitchElm != null) {
+	    heldSwitchElm.mouseUp();
+	    heldSwitchElm = null;
+	    sim.needAnalyze();
+	}
+	if (heldFupEingang != null) {
+	    heldFupEingang.clickUp();
+	    heldFupEingang = null;
+	    sim.needAnalyze();
+	}
+	if (dragElm != null) {
+	    dragElm.delete();
+	    dragElm = null;
+	}
+	Scope.dragStartTime = -1;
+	selectedArea = null;
+	draggingPost = -1;
+	tempMouseMode = mouseMode;
+	mouseDragging = dragging = false;
+	sim.repaint();
     }
 
     int snapGrid(int x) {
@@ -301,7 +478,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     		break;
     	case MODE_DRAG_POST:
     		if (mouseElm != null) {
-    		    dragPost(snapGrid(gx), snapGrid(gy), e.isShiftKeyDown());
+		    dragPost(snapGrid(gx), snapGrid(gy), e.isShiftKeyDown() && !e.isControlKeyDown());
     		    changed = true;
     		}
     		break;
@@ -702,13 +879,50 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 
     public void onMouseMove(MouseMoveEvent e) {
     	e.preventDefault();
+	updateControlPan(e.getNativeEvent());
     	mouseCursorX=e.getX();
     	mouseCursorY=e.getY();
     	if (mouseDragging) {
-    		mouseDragged(e);
+		if (workbenchWireStart != null) {
+		    sim.repaint();
+		    return;
+		}
+		if (workbenchDraggedWire != null) {
+		    if (ui.workbenchLayoutUnlocked && sim.jsInterface.workbench.canDragWire(workbenchDraggedWire)) {
+			int x = snapGrid(inverseTransformX(e.getX()));
+			int y = snapGrid(inverseTransformY(e.getY()));
+			if (x != dragGridX || y != dragGridY) {
+			    if (workbenchDraggingBend)
+				workbenchDraggedWire.moveBend(workbenchOriginalRoute, workbenchRouteIndex, x - initDragGridX, y - initDragGridY);
+			    else
+				workbenchDraggedWire.moveSegment(workbenchOriginalRoute, workbenchRouteIndex, x - initDragGridX, y - initDragGridY);
+			    dragGridX = x;
+			    dragGridY = y;
+			    sim.repaint();
+			}
+		    }
+		    return;
+		}
+		if (workbenchDraggedSymbol != null) {
+		    int x = snapGrid(inverseTransformX(e.getX()));
+		    int y = snapGrid(inverseTransformY(e.getY()));
+		    if (ui.workbenchLayoutUnlocked && sim.jsInterface.workbench.dragSymbol(workbenchDraggedSymbol, x - dragGridX, y - dragGridY)) {
+			dragGridX = x;
+			dragGridY = y;
+			sim.repaint();
+		    }
+		    return;
+		}
+		mouseDragged(e);
     		return;
     	}
     	mouseSelect(e);
+	if (workbenchPendingTerminal != null) sim.repaint();
+	if (ui.workbenchLayoutUnlocked && sim.jsInterface.workbench.canDragWire(mouseElm)) {
+	    RoutedWireElm wire = (RoutedWireElm) mouseElm;
+	    if (sim.jsInterface.workbench.terminalAt(wire, inverseTransformX(e.getX()), inverseTransformY(e.getY())) < 0)
+		workbenchHoveredWire = wire;
+	}
     	sim.scopeManager.scopeMenuSelected = -1;
     }
 
@@ -824,6 +1038,8 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 
     public void onContextMenu(ContextMenuEvent e) {
     	e.preventDefault();
+        if (e.getNativeEvent().getCtrlKey() && !e.getNativeEvent().getShiftKey())
+            return;
     	if (!sim.dialogIsShowing()) {
         	menuClientX = e.getNativeEvent().getClientX();
         	menuClientY = e.getNativeEvent().getClientY();
@@ -988,6 +1204,8 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 
     public void onDoubleClick(DoubleClickEvent e){
     	e.preventDefault();
+        if (e.isControlKeyDown() && !e.isShiftKeyDown())
+            return;
     	if (mouseElm == null)
     	    return;
     	if (mouseElm instanceof CustomCompositeElm) {
@@ -1003,6 +1221,62 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 
     public void onMouseOut(MouseOutEvent e) {
     	mouseCursorX=-1;
+	resetControlPan();
+	cancelWorkbenchWiring();
+	workbenchHoveredWire = null;
+	if (finishWorkbenchDrag()) mouseDragging = false;
+    }
+
+    boolean cancelWorkbenchConnection() {
+	boolean pending = workbenchPendingTerminal != null;
+	workbenchPendingTerminal = null;
+	if (pending) sim.repaint();
+	return cancelWorkbenchWiring() || pending;
+    }
+
+    boolean cancelWorkbenchWiring() {
+	if (workbenchWireStart == null) return false;
+	workbenchWireStart = null;
+	workbenchStartPoint = null;
+	workbenchDetachedWire = null;
+	mouseDragging = false;
+	sim.repaint();
+	return true;
+    }
+
+    void drawWorkbenchWiring(Graphics g) {
+	if (!ui.workbenchLayoutUnlocked || mouseCursorX < 0) return;
+	EGTWorkbenchBridge bridge = sim.jsInterface.workbench;
+	Point start = workbenchWireStart != null ? workbenchStartPoint : bridge.terminalPoint(workbenchPendingTerminal);
+	if (start == null) return;
+	int x = inverseTransformX(mouseCursorX), y = inverseTransformY(mouseCursorY);
+	Point target = bridge.terminalPoint(bridge.terminalKeyAt(x, y));
+	Point cursor = target == null ? new Point(x, y) : target;
+	g.setColor(CircuitElm.selectColor);
+	CircuitElm.drawThickLine(g, start, cursor, 2);
+	g.drawRect(cursor.x - 3, cursor.y - 3, 6, 6);
+    }
+
+    boolean isWorkbenchDragging() {
+	return workbenchDraggedSymbol != null || workbenchDraggedWire != null;
+    }
+
+    private boolean finishWorkbenchDrag() {
+	if (workbenchDraggedSymbol != null) {
+	    workbenchDraggedSymbol = null;
+	    sim.jsInterface.workbench.finishSymbolDrag();
+	    return true;
+	}
+	if (workbenchDraggedWire != null) {
+	    RoutedWireElm wire = workbenchDraggedWire;
+	    workbenchDraggedWire = null;
+	    if (wire.routePoints != workbenchOriginalRoute && sim.jsInterface.workbench.canDragWire(wire))
+		sim.jsInterface.workbench.finishWireDrag(wire);
+	    else sim.repaint();
+	    workbenchOriginalRoute = null;
+	    return true;
+	}
+	return false;
     }
 
     void clearMouseElm() {
@@ -1014,6 +1288,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     public void onMouseDown(MouseDownEvent e) {
 //    public void mousePressed(MouseEvent e) {
     	e.preventDefault();
+	updateControlPan(e.getNativeEvent());
 
     	// make sure canvas has focus, not stop button or something else, so all shortcuts work
     	ui.cv.setFocus(true);
@@ -1037,22 +1312,26 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     	mouseDragging=true;
     	didSwitch = false;
 
-    	if (mouseWasOverSplitter) {
+	if (mouseWasOverSplitter && !controlPanHeld) {
     		tempMouseMode = MODE_DRAG_SPLITTER;
     		return;
     	}
 	if (e.getNativeButton() == NativeEvent.BUTTON_LEFT) {
 //	    // left mouse
 	    tempMouseMode = mouseMode;
-	    if (e.isAltKeyDown() && e.isMetaKeyDown())
+	    if (controlPanHeld)
+		tempMouseMode = MODE_DRAG_ALL;
+	    else if (e.isAltKeyDown() && e.isMetaKeyDown())
 		tempMouseMode = MODE_DRAG_COLUMN;
 	    else if (e.isAltKeyDown() && e.isShiftKeyDown())
 		tempMouseMode = MODE_DRAG_ROW;
+	    else if (e.isControlKeyDown() && e.isShiftKeyDown())
+		tempMouseMode = MODE_DRAG_POST;
 	    else if (e.isShiftKeyDown())
 		tempMouseMode = MODE_SELECT;
 	    else if (e.isAltKeyDown())
 		tempMouseMode = MODE_DRAG_ALL;
-	    else if (e.isControlKeyDown() || e.isMetaKeyDown())
+	    else if (e.isMetaKeyDown())
 		tempMouseMode = MODE_DRAG_POST;
 	} else
 	    tempMouseMode = MODE_DRAG_ALL;
@@ -1062,10 +1341,49 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	    tempMouseMode = MODE_SELECT;
 
 	if (tempMouseMode == MODE_DRAG_ALL) {
+	    controlPanDragging = controlPanHeld && e.getNativeButton() == NativeEvent.BUTTON_LEFT;
+	    paintControlPanCursor();
 	    dragScreenX = e.getX();
 	    dragScreenY = e.getY();
 	    dragging = true;
 	    return;
+	}
+
+	if (ui.workbenchLayoutUnlocked && tempMouseMode == MODE_SELECT && e.getNativeButton() == NativeEvent.BUTTON_LEFT
+		&& !e.isShiftKeyDown() && !e.isAltKeyDown() && !e.isMetaKeyDown()) {
+	    EGTWorkbenchBridge bridge = sim.jsInterface.workbench;
+	    int x = inverseTransformX(e.getX()), y = inverseTransformY(e.getY());
+	    String terminal = bridge.terminalKeyAt(x, y);
+	    if (terminal != null && bridge.canEditWiring()) {
+		if (bridge.terminalPoint(workbenchPendingTerminal) == null) workbenchPendingTerminal = null;
+		workbenchDetachedWire = workbenchPendingTerminal == null ? bridge.wireAtTerminal(workbenchHoveredWire, x, y) : null;
+		workbenchWireStart = workbenchPendingTerminal == null ? terminal : workbenchPendingTerminal;
+		Point start = bridge.terminalPoint(workbenchWireStart);
+		workbenchStartPoint = new Point(start);
+		return;
+	    }
+	    if (workbenchPendingTerminal != null) {
+		cancelWorkbenchConnection();
+		return;
+	    }
+	    if (bridge.canDragSymbol(mouseElm)) {
+		workbenchDraggedSymbol = mouseElm;
+		return;
+	    }
+	    if (bridge.canDragWire(mouseElm)) {
+		RoutedWireElm wire = (RoutedWireElm) mouseElm;
+		int bend = wire.movableBendAt(x, y);
+		int index = bend >= 0 ? bend : wire.movableSegmentAt(x, y);
+		if (index >= 0) {
+		    workbenchDraggedWire = wire;
+		    workbenchOriginalRoute = wire.routePoints;
+		    workbenchRouteIndex = index;
+		    workbenchDraggingBend = bend >= 0;
+		    initDragGridX = dragGridX;
+		    initDragGridY = dragGridY;
+		    return;
+		}
+	    }
 	}
 
 	if (!(sim.dialogIsShowing()) && ((sim.scopeManager.scopeSelected != -1 && sim.scopeManager.scopes[sim.scopeManager.scopeSelected].cursorInSettingsWheel()) ||
@@ -1202,7 +1520,30 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 
     public void onMouseUp(MouseUpEvent e) {
     	e.preventDefault();
+	controlPanDragging = false;
+	updateControlPan(e.getNativeEvent());
     	mouseDragging=false;
+	if (workbenchWireStart != null) {
+	    String from = workbenchWireStart;
+	    boolean wasPending = workbenchPendingTerminal != null;
+	    workbenchPendingTerminal = null;
+	    RoutedWireElm wire = workbenchDetachedWire;
+	    Point post = workbenchStartPoint;
+	    cancelWorkbenchWiring();
+	    int x = inverseTransformX(e.getX()), y = inverseTransformY(e.getY());
+	    if (ui.workbenchLayoutUnlocked && sim.circuitArea.contains(e.getX(), e.getY())) {
+		EGTWorkbenchBridge bridge = sim.jsInterface.workbench;
+		String target = bridge.terminalKeyAt(x, y);
+		if (target != null && !from.equals(target)) bridge.connectTerminals(from, target);
+		else if (from.equals(target) && !wasPending) workbenchPendingTerminal = from;
+		else if (wire != null && Math.hypot((x - post.x) * sim.transform[0], (y - post.y) * sim.transform[3]) >= 10)
+		    bridge.disconnectWire(wire);
+	    }
+	    return;
+	}
+	if (workbenchDraggedWire != null && workbenchDraggedWire.routePoints == workbenchOriginalRoute)
+	    sim.jsInterface.workbench.selectWire(workbenchDraggedWire);
+	if (finishWorkbenchDrag()) return;
     	Scope.dragStartTime = -1;
 
     	// click to clear selection

@@ -18,6 +18,8 @@ class EGTZeitrelaisKontaktElm extends ChipElm implements EGTDesignatable {
     static final int FLAG_OFF_DELAY = 4;
     static final int FLAG_BLINK = 8;
     static final int FLAG_COMBINED = 16;
+    static final int FLAG_CHANGEOVER = 32;
+    static final int COMMON = 0, REST = 1, WORK = 2;
     /** Gleich wie Schütz-Hilfskontakt / Stromstoß-Kontakt. */
     static final int DEF_SIZE_X = 3;
     static final int DEF_SIZE_Y = 4;
@@ -75,6 +77,13 @@ class EGTZeitrelaisKontaktElm extends ChipElm implements EGTDesignatable {
     boolean isNC() { return (flags & FLAG_NC) != 0; }
     boolean isBlink() { return (flags & FLAG_BLINK) != 0; }
     boolean isCombined() { return (flags & FLAG_COMBINED) != 0; }
+    boolean isChangeover() { return (flags & FLAG_CHANGEOVER) != 0; }
+
+    void useChangeover() {
+	flags |= FLAG_CHANGEOVER;
+	setupPins();
+	syncEndpoints();
+    }
     boolean isOffDelay() {
 	return !isBlink() && !isCombined()
 		&& (flags & FLAG_OFF_DELAY) != 0;
@@ -118,7 +127,7 @@ class EGTZeitrelaisKontaktElm extends ChipElm implements EGTDesignatable {
 	return "EGT-Zeitrelais-Kontakt (Ein/Aus)";
     }
 
-    int getPostCount() { return 2; }
+    int getPostCount() { return isChangeover() ? 3 : 2; }
     int getVoltageSourceCount() { return 0; }
 
     void setupPins() {
@@ -129,6 +138,8 @@ class EGTZeitrelaisKontaktElm extends ChipElm implements EGTDesignatable {
 	    pins[i] = new Pin(0, SIDE_N, "");
 	    pins[i].output = false;
 	}
+	if (volts.length != pins.length)
+	    allocNodes();
 	placePins();
     }
 
@@ -153,6 +164,11 @@ class EGTZeitrelaisKontaktElm extends ChipElm implements EGTDesignatable {
 	pins[1].side0 = SIDE_S;
 	pins[1].side = SIDE_S;
 	pins[1].output = false;
+	if (isChangeover()) {
+	    pins[REST].pos = 0;
+	    pins[WORK].pos = sizeX - 1;
+	    pins[WORK].side = pins[WORK].side0 = SIDE_S;
+	}
     }
 
     void syncEndpoints() {
@@ -177,37 +193,49 @@ class EGTZeitrelaisKontaktElm extends ChipElm implements EGTDesignatable {
     boolean getConnection(int n1, int n2) { return false; }
 
     boolean getMatrixConnection(int n1, int n2) {
-	return EGTSchuetzLink.pinPair(n1, n2, 0, 1);
+	return EGTSchuetzLink.pinPair(n1, n2, COMMON, REST)
+	    || (isChangeover() && EGTSchuetzLink.pinPair(n1, n2, COMMON, WORK));
     }
 
     void stamp() {
-	sim.stampNonLinear(nodes[0]);
-	sim.stampNonLinear(nodes[1]);
+	for (int i = 0; i < getPostCount(); i++)
+	    sim.stampNonLinear(nodes[i]);
     }
 
     boolean contactClosed() {
 	return isNC() ? !timedOn() : timedOn();
     }
 
+    int activePost() {
+	return isChangeover() && timedOn() ? WORK : REST;
+    }
+
     void startIteration() {}
     void execute() {}
 
     void doStep() {
-	EGTStyle.stampPotentialFreeContact(sim, this, nodes[0], nodes[1],
-		contactClosed(), EGTZeitrelaisLink.R_ON);
+	if (isChangeover()) {
+	    int active = activePost();
+	    for (int post = REST; post <= WORK; post++)
+		EGTStyle.stampPotentialFreeContact(sim, this, nodes[COMMON], nodes[post],
+			post == active, EGTZeitrelaisLink.R_ON);
+	} else
+	    EGTStyle.stampPotentialFreeContact(sim, this, nodes[COMMON], nodes[REST],
+		    contactClosed(), EGTZeitrelaisLink.R_ON);
     }
 
     void calculateCurrent() {
 	EGTStyle.clearPinCurrents(pins);
 	switchCurrent = 0;
 	current = 0;
-	if (!contactClosed())
+	if (!isChangeover() && !contactClosed())
 	    return;
+	int active = activePost();
 	switchCurrent = EGTStyle.potentialFreeContactCurrent(this,
-		nodes[0], nodes[1], volts[0], volts[1],
+		nodes[COMMON], nodes[active], volts[COMMON], volts[active],
 		EGTZeitrelaisLink.R_ON);
 	current = switchCurrent;
-	EGTStyle.pinCurrentThru(pins, 0, 1, current);
+	EGTStyle.pinCurrentThru(pins, COMMON, active, current);
     }
 
     void boxBounds(int out[]) {
@@ -226,6 +254,10 @@ class EGTZeitrelaisKontaktElm extends ChipElm implements EGTDesignatable {
 	    boxBounds(b);
 	    Color stroke = needsHighlight() ? selectColor : lightGrayColor;
 	    int left = b[0], top = b[1], right = b[2], bottom = b[3];
+	    if (isChangeover()) {
+		drawChangeover(g, stroke, left, top, right, bottom);
+		return;
+	    }
 	    // Gleiche Stem-Höhe wie Stromstoß-/Hilfskontakt
 	    int topY = top + Math.max(10, (bottom - top) * 22 / 100);
 	    int botY = bottom - Math.max(10, (bottom - top) * 22 / 100);
@@ -274,6 +306,45 @@ class EGTZeitrelaisKontaktElm extends ChipElm implements EGTDesignatable {
 	}
     }
 
+    private void drawChangeover(Graphics g, Color stroke, int left, int top,
+				int right, int bottom) {
+	Point common = pins[COMMON].post;
+	Point rest = pins[REST].post;
+	Point work = pins[WORK].post;
+	int active = activePost();
+	Point output = pins[active].post;
+	int pivotY = top + 14;
+	int tipY = bottom - 14;
+	Point pivot = new Point(common.x, pivotY);
+	Point tip = new Point(output.x, tipY);
+	g.setColor(stroke);
+	g.setLineWidth(2.5);
+	g.drawLine(common.x, common.y, common.x, pivotY);
+	g.drawLine(pivot.x, pivot.y, tip.x, tip.y);
+	for (int postIndex = REST; postIndex <= WORK; postIndex++) {
+	    Point post = pins[postIndex].post;
+	    g.drawLine(post.x, tipY, post.x, post.y);
+	    g.drawLine(post.x - 4, tipY, post.x + 4, tipY);
+	}
+	EGTStyle.drawZeitContactMark(g, (pivotY + tipY) / 2, 8, pivot.x, pivot.y,
+				    tip.x, tip.y, isOffDelay(), isBlink(), isCombined());
+	EGTStyle.drawPinLabelBeside(g, this, common.x, common.y, "15", whiteColor);
+	EGTStyle.drawPinLabelBeside(g, this, rest.x, rest.y, "16", whiteColor);
+	EGTStyle.drawPinLabelBeside(g, this, work.x, work.y, "18", whiteColor);
+	int[] anno = EGTStyle.drawHousingAnno(g, this, left, top, right, bottom,
+		whiteColor, designation, active == REST ? "15–16" : "15–18",
+		EGTZeitrelaisLink.timerLabel(designation));
+	adjustBbox(Math.min(left - 30, anno[0]), anno[1], anno[2], anno[3]);
+	switchCurCount = updateDotCount(switchCurrent, switchCurCount);
+	if (Math.abs(switchCurrent) >= EGTStyle.I_DOT_MIN) {
+	    drawDots(g, common, pivot, switchCurCount);
+	    double bladePhase = addCurCount(switchCurCount, -distance(common, pivot));
+	    drawDots(g, pivot, tip, bladePhase);
+	    drawDots(g, tip, output, addCurCount(bladePhase, -distance(pivot, tip)));
+	}
+	drawPosts(g);
+    }
+
     String dump() {
 	return super.dump() + " " + sizeX + " " + sizeY + " "
 		+ CustomLogicModel.escape(designation) + EGTNote.dumpSuffix(note);
@@ -305,13 +376,15 @@ class EGTZeitrelaisKontaktElm extends ChipElm implements EGTDesignatable {
 
     void getInfo(String arr[]) {
 	arr[0] = getChipName() + " (" + designation + ")";
-	arr[1] = contactClosed() ? "geschlossen" : "offen";
+	int active = activePost();
+	arr[1] = isChangeover() ? (active == REST ? "15–16" : "15–18")
+				: (contactClosed() ? "geschlossen" : "offen");
 	arr[2] = EGTZeitrelaisLink.statusText(designation);
 	String tl = EGTZeitrelaisLink.timerLabel(designation);
 	if (tl != null)
 	    arr[3] = tl;
 	else
-	    arr[3] = "V = " + getVoltageText(volts[0] - volts[1]);
+	    arr[3] = "V = " + getVoltageText(volts[COMMON] - volts[active]);
 	arr[4] = "I = " + getCurrentText(switchCurrent);
     }
 
@@ -328,7 +401,7 @@ class EGTZeitrelaisKontaktElm extends ChipElm implements EGTDesignatable {
 	    ei.choice.select(delayMode());
 	    return ei;
 	}
-	if (n == 2)
+	if (n == 2 && !isChangeover())
 	    return EGTStyle.kontaktartInfo(isNC());
 	return null;
     }

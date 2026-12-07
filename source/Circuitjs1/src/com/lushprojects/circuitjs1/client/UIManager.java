@@ -83,6 +83,8 @@ public class UIManager {
     CellPanel buttonPanel;
     Button layoutLockButton;
     Button panViewButton;
+    Button trackpadButton;
+    String trackpadMode = "auto";
     Button egtRealtimeButton;
     boolean layoutLockAvailable;
     boolean egtRealtimeAvailable;
@@ -99,6 +101,9 @@ public class UIManager {
     final SchematicJunctions junctions = new SchematicJunctions();
     /** URL ?editable=false: Lage bleibt gesperrt, Schaltungsflag darf nicht entsperren. */
     boolean forceNoEdit = false;
+    boolean workbenchLayout;
+    boolean workbenchLayoutAvailable;
+    boolean workbenchLayoutUnlocked;
 
     // stack of enclosing subcircuits when viewing composite internals
     Vector<CustomCompositeElm> subcircuitStack = new Vector<CustomCompositeElm>();
@@ -344,6 +349,15 @@ public class UIManager {
 	layoutLockButton.setStyleName("egtLayoutLockButton");
 	layoutLockButton.addClickHandler(new ClickHandler() {
 	    public void onClick(ClickEvent event) {
+		if (workbenchLayout) {
+		    if (!workbenchLayoutAvailable) return;
+		    workbenchLayoutUnlocked = !workbenchLayoutUnlocked;
+		    if (workbenchLayoutUnlocked) setMouseMode(MouseManager.MODE_SELECT);
+		    else mouse.cancelWorkbenchConnection();
+		    updateLayoutLockButton();
+		    app.repaint();
+		    return;
+		}
 		boolean unlock = menus.noEditCheckItem.getState();
 		setLayoutLocked(!unlock);
 		if (unlock)
@@ -363,6 +377,18 @@ public class UIManager {
 	    }
 	});
 	verticalPanel.add(panViewButton);
+
+	trackpadButton = new Button(Locale.LS("Trackpad mode"));
+	trackpadButton.setStyleName("egtLayoutLockButton");
+	trackpadButton.setTitle(Locale.LS("Two fingers scroll the circuit. Pinch to zoom."));
+	trackpadButton.addClickHandler(event -> {
+	    setTrackpadMode("auto".equals(trackpadMode) ? "on" : "on".equals(trackpadMode) ? "off" : "auto");
+	    Storage storage = Storage.getLocalStorageIfSupported();
+	    if (storage != null) storage.setItem("trackpadMode", trackpadMode);
+	});
+	verticalPanel.add(trackpadButton);
+	Storage trackpadStorage = Storage.getLocalStorageIfSupported();
+	setTrackpadMode(trackpadStorage == null ? null : trackpadStorage.getItem("trackpadMode"));
 
 	egtRealtimeButton = new Button();
 	egtRealtimeButton.setStyleName("egtRealtimeButton");
@@ -716,7 +742,7 @@ public class UIManager {
 
         g.context.setLineCap(LineCap.ROUND);
 
-        if (menus.noEditCheckItem.getState())
+        if (workbenchLayout ? !workbenchLayoutUnlocked : menus.noEditCheckItem.getState())
             g.drawLock(20, 30);
 
         g.setColor(Color.white);
@@ -725,15 +751,17 @@ public class UIManager {
         cvcontext.setTransform(app.transform[0] * scale, 0, 0, app.transform[3] * scale, app.transform[4] * scale, app.transform[5] * scale);
 
         perfmon.startContext("elm.draw()");
+        boolean movingWorkbenchLayout = mouse.isWorkbenchDragging();
         for (CircuitElm ce : elmList) {
             if (menus.powerCheckItem.getState())
                 g.setColor(Color.gray);
 
-            junctions.drawElement(g, ce);
+            if (movingWorkbenchLayout) ce.draw(g);
+            else junctions.drawElement(g, ce);
         }
         perfmon.stopContext();
 
-        if (mouse.mouseMode != MouseManager.MODE_DRAG_ROW && mouse.mouseMode != MouseManager.MODE_DRAG_COLUMN) {
+        if (!movingWorkbenchLayout && mouse.mouseMode != MouseManager.MODE_DRAG_ROW && mouse.mouseMode != MouseManager.MODE_DRAG_COLUMN) {
             for (int i = 0; i != app.postDrawList.size(); i++)
                 CircuitElm.drawPost(g, app.postDrawList.get(i));
             junctions.draw(g);
@@ -757,9 +785,12 @@ public class UIManager {
         }
 
         if (mouse.tempMouseMode == MouseManager.MODE_SELECT && mouse.getMouseElm() != null) {
-            mouse.getMouseElm().drawHandles(g, CircuitElm.selectColor);
-            if (mouse.getMouseElm() instanceof RoutedWireElm && mouse.mouseCursorX >= 0) {
-                RoutedWireElm rw = (RoutedWireElm) mouse.getMouseElm();
+            CircuitElm hovered = mouse.getMouseElm();
+            hovered.drawHandles(g, CircuitElm.selectColor);
+            if (workbenchLayoutUnlocked && app.jsInterface.workbench.canDragWire(hovered)) {
+                ((RoutedWireElm) hovered).drawBendHandles(g);
+            } else if (!isReadOnly() && hovered instanceof RoutedWireElm && mouse.mouseCursorX >= 0) {
+                RoutedWireElm rw = (RoutedWireElm) hovered;
                 int gx = mouse.inverseTransformX(mouse.mouseCursorX);
                 int gy = mouse.inverseTransformY(mouse.mouseCursorY);
                 Point sp = rw.getSnapPointOnWire(gx, gy);
@@ -774,6 +805,7 @@ public class UIManager {
             mouse.dragElm.draw(g);
             mouse.dragElm.drawHandles(g, CircuitElm.selectColor);
         }
+	mouse.drawWorkbenchWiring(g);
 
         for (int i = 0; i != app.badConnectionList.size(); i++) {
             Point cn = app.badConnectionList.get(i);
@@ -984,7 +1016,7 @@ public class UIManager {
     void setLayoutLockAvailable(boolean available) {
 	layoutLockAvailable = available && !forceNoEdit;
 	if (layoutLockButton != null) {
-	    layoutLockButton.setVisible(layoutLockAvailable);
+	    layoutLockButton.setVisible(layoutLockAvailable || workbenchLayoutAvailable);
 	    updateLayoutLockButton();
 	}
     }
@@ -992,7 +1024,7 @@ public class UIManager {
     private void updateLayoutLockButton() {
 	if (layoutLockButton == null)
 	    return;
-	boolean locked = menus.noEditCheckItem.getState();
+	boolean locked = workbenchLayout ? !workbenchLayoutUnlocked : menus.noEditCheckItem.getState();
 	String action = Locale.LS(locked ? "Unlock Layout" : "Lock Layout");
 	layoutLockButton.setHTML((locked ? "&#128274;&nbsp;" : "&#128275;&nbsp;") + action);
 	layoutLockButton.setTitle(action);
@@ -1001,6 +1033,17 @@ public class UIManager {
 	layoutLockButton.setStyleName("egtLayoutLockButton");
 	if (locked)
 	    layoutLockButton.addStyleName("egtLayoutLockButton-locked");
+    }
+
+    void updateWorkbenchLayout(boolean powered) {
+	workbenchLayout = true;
+	workbenchLayoutAvailable = !powered;
+	if (powered) {
+	    workbenchLayoutUnlocked = false;
+	    mouse.cancelWorkbenchConnection();
+	}
+	layoutLockButton.setVisible(workbenchLayoutAvailable);
+	updateLayoutLockButton();
     }
 
     void setEgtRealtimeAvailable(boolean available) {
@@ -1155,6 +1198,12 @@ public class UIManager {
     	lastCursorStyle=s;
     }
 
+    void setTrackpadMode(String mode) {
+	trackpadMode = "on".equals(mode) || "true".equals(mode) ? "on" : "off".equals(mode) ? "off" : "auto";
+	String label = "on".equals(trackpadMode) ? Locale.LS("Trackpad on") : "off".equals(trackpadMode) ? Locale.LS("Trackpad off") : "Auto";
+	trackpadButton.setText(Locale.LS("Trackpad mode") + " · " + label);
+    }
+
     void setGrid() {
 	app.gridSize = (menus.smallGridCheckItem.getState()) ? 8 : 16;
 	app.gridMask = ~(app.gridSize-1);
@@ -1193,6 +1242,8 @@ public class UIManager {
     	int cc=e.getNativeEvent().getCharCode();
     	int t=e.getTypeInt();
     	int code=e.getNativeEvent().getKeyCode();
+	if ((t & (Event.ONKEYDOWN | Event.ONKEYUP)) != 0)
+	    mouse.updateControlPan(e.getNativeEvent());
     	// Handle Shift key for net highlighting (works regardless of dialog state)
     	if (code == 16) {
     	    if ((t & Event.ONKEYDOWN) != 0) {
@@ -1259,8 +1310,18 @@ public class UIManager {
 		}
     	}
 
-    	if (isReadOnly())
-    	    return;
+	if ((t & Event.ONKEYDOWN) != 0 && code == KEY_ESCAPE
+		&& (mouse.cancelWorkbenchConnection() || app.jsInterface.workbench.clearHighlightedWireSelection())) {
+	    e.cancel();
+	    return;
+	}
+	if ((t & Event.ONKEYDOWN) != 0 && (code == KEY_DELETE || code == KEY_BACKSPACE)
+		&& app.jsInterface.workbench.deleteHighlightedWire()) {
+	    e.cancel();
+	    return;
+	}
+	if (isReadOnly())
+	    return;
 
     	// handle key-up for momentary switches with keyboard shortcuts
     	if ((t & Event.ONKEYUP) != 0) {

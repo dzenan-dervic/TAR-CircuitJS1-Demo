@@ -684,7 +684,8 @@ export function createEditor(ctx) {
     if(ctx.services.editor.isProtection(m)){
       const mp=m.type==='motorprotection';
       const bank=bottom=>`<div class="protection-bank ${bottom?'bottom':'top'}">${Array.from({length:m.poles},(_,i)=>{const n=i*2+(bottom?2:1);return ctx.services.editor.terminal(m,String(n),mp?n+'/'+(bottom?'T':'L')+(i+1):String(n),bottom?'bottom':'top');}).join('')}</div>`;
-      const brand=mp?`<div class="brand-strip"><span class="siemens">SIEMENS</span><span class="sirius">SIRIUS</span></div><div class="protection-aux">${[['21','NC'],['22','NC'],['13','NO'],['14','NO']].map(([n,k])=>ctx.services.editor.terminal(m,n,n+' '+k,'top')).join('')}</div><div class="protection-rating"><i class="current-dial" aria-hidden="true"></i><div><strong>${m.ratedCurrent} A</strong> · eingestellt<br>Magn. 13 × In · 3-polig</div></div>`:`<div class="breaker-brand">SIEMENS</div><div class="breaker-rating"><strong>${m.characteristic}${m.ratedCurrent}</strong>${m.poles}-polig · 230/400 V<br>MCB <span class="breaker-capacity">${m.breakingCapacity} kA</span></div>`;
+      const auxPorts=[['21','NC','left'],['22','NC','top'],['13','NO','top'],['14','NO','right']];
+      const brand=mp?`<div class="brand-strip"><span class="siemens">SIEMENS</span><span class="sirius">SIRIUS</span></div><div class="protection-aux">${auxPorts.map(([n,k,direction])=>ctx.services.editor.terminal(m,n,n+' '+k,direction)).join('')}</div><div class="protection-rating"><i class="current-dial" aria-hidden="true"></i><div><strong>${m.ratedCurrent} A</strong> · eingestellt<br>Magn. 13 × In · 3-polig</div></div>`:`<div class="breaker-brand">SIEMENS</div><div class="breaker-rating"><strong>${m.characteristic}${m.ratedCurrent}</strong>${m.poles}-polig · 230/400 V<br>MCB <span class="breaker-capacity">${m.breakingCapacity} kA</span></div>`;
       return bank(false)+brand+`<button type="button" class="protection-switch" aria-label="${m.id} einschalten"><span class="protection-grip" aria-hidden="true"></span></button><div class="protection-readout"><span class="protection-position">O · AUS</span><span class="protection-current">0.00 A</span></div><div class="protection-actions"><button type="button" data-protection="reset">Rückstellen</button></div>`+bank(true);
     }
     if(ctx.services.editor.isMeter(m)){
@@ -2063,6 +2064,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
   }
   function draw(preview,start=ctx.state.pending){
     if(drawFrame!==null){cancelAnimationFrame(drawFrame);drawFrame=null;drawArgs=null;}
+    ctx.services.simulation.syncWireSelection?.();
     ctx.dom.svg.replaceChildren();ctx.dom.svg.append(ctx.services.editor.peStripe());
     const overlays=new Map();
     ctx.state.modules.forEach(m=>{const layer=m.el.querySelector('.module-wires');layer.replaceChildren();layer.setAttribute('viewBox',`${m.x} ${m.y} ${m.el.offsetWidth} ${m.el.offsetHeight}`);layer.style.clipPath=`inset(${m.el.querySelector('.handle').offsetHeight}px 0 0 0)`;overlays.set(m.id,layer);});
@@ -2651,6 +2653,19 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     group.innerHTML='<span class="tool-label">'+title+'</span><div class="add-row">'+entries.map(entry=>ctx.services.editor.partButton(...entry)).join('')+'</div>';return group;
   }
   const textEditing = e=>e.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])');
+  function handleHistoryShortcut(e) {
+    if(e.isComposing||e.defaultPrevented||!(e.ctrlKey||e.metaKey)||e.altKey)return false;
+    const key=e.key.toLowerCase();
+    if(key!=='z'&&key!=='y')return false;
+    if(textEditing(e)||document.querySelector('dialog[open]'))return false;
+    e.preventDefault();
+    if(!e.repeat)ctx.dom.$(key==='y'||e.shiftKey?'#redo':'#undo').click();
+    return true;
+  }
+  function handleFrameHistory(e) {
+    if(e.target.closest('[role="dialog"]'))return;
+    if(handleHistoryShortcut(e))e.stopImmediatePropagation();
+  }
   function handleKeyDown(e) {
     if(e.isComposing||e.defaultPrevented)return;
     if(document.querySelector('dialog[open]'))return;
@@ -2658,8 +2673,8 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(ctx.services.editor.textEditing(e)||document.querySelector('dialog[open]'))return;
     const modifier=e.ctrlKey||e.metaKey,key=e.key.toLowerCase(),m=ctx.state.modules.find(x=>x.id===ctx.state.selectedId);
     if(modifier&&!e.altKey){
-      if(key==='z'||key==='y'){e.preventDefault();if(!e.repeat)(key==='y'||e.shiftKey?ctx.dom.$('#redo'):ctx.dom.$('#undo')).click();}
-      else if(key==='s'){e.preventDefault();if(!e.repeat)ctx.services.projekt.saveProjectFile();}
+      if(handleHistoryShortcut(e))return;
+      if(key==='s'){e.preventDefault();if(!e.repeat)ctx.services.projekt.saveProjectFile();}
       else if(key==='c'&&m){e.preventDefault();if(!e.repeat){ctx.state.componentClipboard=ctx.services.projekt.copySelection();ctx.state.clipboardPasteCount=0;ctx.services.editor.say(ctx.state.componentClipboard.modules.length+' Bauteile mit internen Leitungen kopiert.');}}
       else if(key==='v'&&ctx.state.componentClipboard){e.preventDefault();if(!e.repeat)ctx.services.projekt.pastePackage(ctx.state.componentClipboard,40*(++ctx.state.clipboardPasteCount));}
       else if(key==='d'&&m){e.preventDefault();if(!e.repeat)ctx.services.projekt.pastePackage(ctx.services.projekt.copySelection());}
@@ -2925,6 +2940,11 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     ctx.dom.$('#zoom').onchange=()=>{if(ctx.dom.$('#zoom').value!=='custom'){const value=Number(ctx.dom.$('#zoom').value);ctx.services.editor.cancel();ctx.services.editor.zoomAt(value);}};
     new ResizeObserver(()=>{if(!ctx.state.viewReady)ctx.services.editor.layoutView();else ctx.services.editor.applyView();}).observe(ctx.dom.viewport);
     document.addEventListener('keydown',ctx.services.editor.handleKeyDown);
+    const circuitFrame=ctx.dom.$('#circuitFrame');
+    // Tastaturereignisse aus CircuitJS erreichen das äußere Dokument nicht.
+    circuitFrame.addEventListener('load',()=>{
+      if(circuitFrame.contentDocument)circuitFrame.contentWindow.addEventListener('keydown',handleFrameHistory,true);
+    });
     ctx.dom.board.addEventListener('click',e=>{if(e.target===ctx.dom.board){ctx.services.editor.cancel();ctx.services.editor.clearPick();}});
     ctx.dom.$('#devCancel').hidden=true;
     ctx.dom.$('#devApply').hidden=true;
@@ -3170,6 +3190,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     partButton,
     partGroup,
     textEditing,
+    handleHistoryShortcut,
     handleDocumentPointerMove,
     suppressPanClick,
     duplicateSelection,

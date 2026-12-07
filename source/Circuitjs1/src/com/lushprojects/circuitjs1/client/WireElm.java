@@ -20,6 +20,8 @@
 package com.lushprojects.circuitjs1.client;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Vector;
 
     class WireElm extends CircuitElm {
 	int busWidth = 1;
@@ -209,6 +211,48 @@ import java.util.ArrayList;
 	    pts.add(new Point(x2, y2));
 	    return pointOnWireInteriorForPoints(px, py, pts);
 	}
+
+        static void connectStraightWireJunctions(Vector<CircuitElm> elements) {
+            ArrayList<WireElm> wires = new ArrayList<WireElm>();
+            HashSet<Point> seen = new HashSet<Point>();
+            HashSet<Point> joined = new HashSet<Point>();
+            for (CircuitElm element : elements) {
+                if (element.getClass() == WireElm.class && ((WireElm) element).getBusWidth() == 1)
+                    wires.add((WireElm) element);
+                for (int i = 0; i < element.getPostCount(); i++) {
+                    Point post = element.getPost(i);
+                    if (post != null && !seen.add(post))
+                        joined.add(post);
+                }
+            }
+            // A post already joined to another element may pass over an unrelated wire.
+            for (int i = 0; i < wires.size(); i++) {
+                WireElm branch = wires.get(i);
+                if (seen.contains(branch.point1) && !joined.contains(branch.point1))
+                    connectWireEnd(elements, wires, branch.x, branch.y, branch.x2, branch.y2);
+                if (seen.contains(branch.point2) && !joined.contains(branch.point2))
+                    connectWireEnd(elements, wires, branch.x2, branch.y2, branch.x, branch.y);
+            }
+        }
+
+        private static void connectWireEnd(Vector<CircuitElm> elements, ArrayList<WireElm> wires,
+                int x, int y, int otherX, int otherY) {
+            int count = wires.size();
+            for (int i = 0; i < count; i++) {
+                WireElm trunk = wires.get(i);
+                long cross = (long) (trunk.x2 - trunk.x) * (otherY - y)
+                        - (long) (trunk.y2 - trunk.y) * (otherX - x);
+                if (cross == 0 || !pointOnSegmentInterior(trunk.x, trunk.y, trunk.x2, trunk.y2, x, y))
+                    continue;
+                WireElm tail = new WireElm(x, y, trunk.x2, trunk.y2, trunk.flags, null);
+                tail.setPoints();
+                trunk.x2 = x;
+                trunk.y2 = y;
+                trunk.setPoints();
+                wires.add(tail);
+                elements.add(tail);
+            }
+        }
 
 	WireElm split(int px, int py) {
 	    WireElm newWire = new WireElm(px, py);

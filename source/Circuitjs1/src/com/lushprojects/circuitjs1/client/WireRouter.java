@@ -95,7 +95,11 @@ public class WireRouter {
     }
 
     public void initGrid(CircuitElm wire) {
-	gridSize = CirSim.theApp.gridSize;
+	initGrid(wire, CirSim.theApp.gridSize);
+    }
+
+    void initGrid(CircuitElm wire, int spacing) {
+	gridSize = spacing;
 	Rectangle bounds = UIManager.theUI.getCircuitBounds();
 
 	// enlarge bounds to include wire endpoints

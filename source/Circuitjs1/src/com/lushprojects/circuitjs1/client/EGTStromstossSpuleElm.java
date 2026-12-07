@@ -34,7 +34,7 @@ class EGTStromstossSpuleElm extends ChipElm implements EGTStromstossSource, EGTD
     boolean wasCoilOn;
     /** true erst nach Spule-AUS — nächster Rising Edge toggelt. */
     boolean coilReleased;
-    EGTSchuetzCoilHold hold = new EGTSchuetzCoilHold();
+    EGTAcLevelHold hold = new EGTAcLevelHold();
 
     public EGTStromstossSpuleElm(int xx, int yy) {
 	super(xx, yy);
@@ -200,16 +200,16 @@ class EGTStromstossSpuleElm extends ChipElm implements EGTStromstossSource, EGTD
 	    coilReleased = true;
 	    return;
 	}
-	double vCoil = Math.abs(volts[0] - volts[1]);
 	current = (volts[0] - volts[1]) / resistance;
 	EGTStyle.pinCurrentThru(pins, 0, 1, current);
+    }
+
+    void stepFinished() {
+	if (uebersicht() || resistance <= 0)
+	    return;
 	double iNom = nom_v / resistance;
-	if (vCoil < nom_v * 0.15) {
-	    hold.reset();
-	    coilOn = false;
-	} else {
-	    coilOn = hold.update(current, iNom, sim.timeStep);
-	}
+	// Ein AC-Nulldurchgang ist kein Loslassen des Tasters.
+	coilOn = hold.update(current, sim.timeStep, iNom * 0.15, iNom * 0.02);
 	if (!coilOn) {
 	    coilReleased = true;
 	} else if (!wasCoilOn && coilReleased) {

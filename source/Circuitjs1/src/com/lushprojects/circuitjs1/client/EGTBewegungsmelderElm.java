@@ -19,6 +19,15 @@ class EGTBewegungsmelderElm extends ChipElm implements EGTDesignatable {
     static final double MAX_WALL_DT = 0.25;
     static final double V_SUPPLY_MIN = 50;
 
+    static final int FLAG_POWER_SWITCH = 1 << 23;
+    static final double MIN_POWER_BREAK = 0.03;
+    static final double MAX_POWER_BREAK = 1;
+    final EGTSchuetzCoilHold supplyHold = new EGTSchuetzCoilHold();
+    boolean supplySeen;
+    double powerLostAt = -1;
+
+    boolean powerSwitching() { return (flags & FLAG_POWER_SWITCH) != 0; }
+
     String designation = "B1";
     String note = "";
     double nom_pow = DEF_NOM_POW;
@@ -216,6 +225,9 @@ class EGTBewegungsmelderElm extends ChipElm implements EGTDesignatable {
 
     void reset() {
 	super.reset();
+        supplyHold.reset();
+        supplySeen = false;
+        powerLostAt = -1;
 	timedOn = false;
 	powered = false;
 	waitAccum = 0;
@@ -233,7 +245,28 @@ class EGTBewegungsmelderElm extends ChipElm implements EGTDesignatable {
     void calculateCurrent() {
 	EGTStyle.clearPinCurrents(pins);
 	supplyCurrent = (volts[N_L] - volts[N_N]) / resistance;
-	powered = Math.abs(volts[N_L] - volts[N_N]) > V_SUPPLY_MIN;
+        boolean present = Math.abs(volts[N_L] - volts[N_N]) > V_SUPPLY_MIN;
+        if (powerSwitching()) {
+            // Die Hüllkurve unterdrückt die 50-Hz-Nulldurchgänge.
+            present = supplyHold.update(supplyCurrent, nom_v / resistance, sim.timeStep);
+            if (powered && !present)
+                powerLostAt = sim.t;
+            if (!powered && present) {
+                if (supplySeen && powerLostAt >= 0) {
+                    double interruption = sim.t - powerLostAt;
+                    if (interruption >= MIN_POWER_BREAK && interruption <= MAX_POWER_BREAK) {
+                        timedOn = !timedOn;
+                        waitAccum = 0;
+                        lastWallMs = System.currentTimeMillis();
+                    } else if (interruption > MAX_POWER_BREAK) {
+                        timedOn = false;
+                    }
+                }
+                supplySeen = true;
+                powerLostAt = -1;
+            }
+        }
+        powered = present;
 	tickTimer();
 	if (contactClosed())
 	    contactCurrent = (volts[N_L] - volts[N_SW]) / R_ON;
@@ -327,12 +360,12 @@ class EGTBewegungsmelderElm extends ChipElm implements EGTDesignatable {
 	g.setLineWidth(1.0);
 
 	supplyCurCount = updateDotCount(supplyCurrent, supplyCurCount);
-	drawDots(g, pins[N_L].post, new Point(lx, dy - hr), supplyCurCount);
-	drawDots(g, new Point(nx, dy + hr), pins[N_N].post, supplyCurCount);
+	drawDots(g, pins[N_L].post, pins[N_N].post, supplyCurCount);
 	if (closed) {
 	    contactCurCount = updateDotCount(contactCurrent, contactCurCount);
-	    drawDots(g, new Point(dx + hr, dy), pins[N_SW].post,
-		     contactCurCount);
+	    EGTStyle.drawDotsAlong(this, g, contactCurCount, new Point[] {
+		new Point(dx + hr, dy), new Point(sx, botY), pins[N_SW].post
+	    });
 	}
     }
 
@@ -352,11 +385,16 @@ class EGTBewegungsmelderElm extends ChipElm implements EGTDesignatable {
 	XMLSerializer.dumpAttr(elem, "del", delay);
 	XMLSerializer.dumpAttr(elem, "np", nom_pow);
 	XMLSerializer.dumpAttr(elem, "nv", nom_v);
+        XMLSerializer.dumpAttr(elem, "psw", powerSwitching() ? 1 : 0);
     }
 
     void undumpXml(XMLDeserializer xml) {
 	super.undumpXml(xml);
 	flags &= ~EGTStyle.FLAG_UEBERSICHT;
+        if (xml.parseIntAttr("psw", powerSwitching() ? 1 : 0) != 0)
+            flags |= FLAG_POWER_SWITCH;
+        else
+            flags &= ~FLAG_POWER_SWITCH;
 	designation = xml.parseStringAttr("des", designation);
 	note = EGTNote.undumpXml(xml, note);
 	delay = xml.parseDoubleAttr("del", delay);
@@ -402,10 +440,16 @@ class EGTBewegungsmelderElm extends ChipElm implements EGTDesignatable {
 	if (n == 3)
 	    return new EditInfo("Nennspannung (V)", nom_v, 0, 0)
 		    .setPositive();
+        if (n == 4)
+            return EditInfo.createCheckbox("Steuertaster durch kurze Netzunterbrechung", powerSwitching());
 	return null;
     }
 
     public void setChipEditValue(int n, EditInfo ei) {
+        if (n == 4 && ei.checkbox != null) {
+            flags = ei.checkbox.getState() ? flags | FLAG_POWER_SWITCH : flags & ~FLAG_POWER_SWITCH;
+            reset();
+        }
 	if (n == 0 && ei.textf != null)
 	    designation = ei.textf.getText();
 	if (n == 1) {

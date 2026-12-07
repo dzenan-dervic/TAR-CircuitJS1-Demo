@@ -37,7 +37,7 @@ class EGTStromstossschalterElm extends ChipElm implements EGTStromstossSource, E
     boolean wasCoilOn;
     /** true erst nach Spule-AUS — nächster Rising Edge toggelt (Impuls, nicht Dauer). */
     boolean coilReleased;
-    EGTSchuetzCoilHold hold = new EGTSchuetzCoilHold();
+    EGTAcLevelHold hold = new EGTAcLevelHold();
     double contactCurrent[] = new double[MAX_CONTACTS * 2];
     double contactCurCount[] = new double[MAX_CONTACTS * 2];
 
@@ -277,24 +277,7 @@ class EGTStromstossschalterElm extends ChipElm implements EGTStromstossSource, E
 	    coilReleased = true;
 	    return;
 	}
-	double vCoil = Math.abs(volts[N_A1] - volts[N_A2]);
 	current = (volts[N_A1] - volts[N_A2]) / resistance;
-	double iNom = nom_v / resistance;
-	// Unter ~15 % Un: sofort AUS (Hold allein bleibt nach Öffnen oft „hängen“)
-	if (vCoil < nom_v * 0.15) {
-	    hold.reset();
-	    coilOn = false;
-	} else {
-	    coilOn = hold.update(current, iNom, sim.timeStep);
-	}
-	if (!coilOn) {
-	    coilReleased = true;
-	} else if (!wasCoilOn && coilReleased) {
-	    // Rising Edge nur nach vorherigem Spule-AUS → EIN/AUS umschalten
-	    EGTStromstossLink.toggle(designation, sim.t);
-	    coilReleased = false;
-	}
-	wasCoilOn = coilOn;
 	EGTStyle.pinCurrentThru(pins, N_A1, N_A2, current);
 	for (int i = 0; i < contactCount(); i++) {
 	    if (!contactClosed(i)) {
@@ -307,6 +290,21 @@ class EGTStromstossschalterElm extends ChipElm implements EGTStromstossSource, E
 	    EGTStyle.pinCurrentThru(pins, contactTopPin(i), contactBotPin(i),
 				    contactCurrent[i]);
 	}
+    }
+
+    void stepFinished() {
+	if (resistance <= 0)
+	    return;
+	double iNom = nom_v / resistance;
+	// Nur konvergierte Zeitschritte zählen für die Impulserkennung.
+	coilOn = hold.update(current, sim.timeStep, iNom * 0.15, iNom * 0.02);
+	if (!coilOn) {
+	    coilReleased = true;
+	} else if (!wasCoilOn && coilReleased) {
+	    EGTStromstossLink.toggle(designation, sim.t);
+	    coilReleased = false;
+	}
+	wasCoilOn = coilOn;
     }
 
     void boxBounds(int out[]) {

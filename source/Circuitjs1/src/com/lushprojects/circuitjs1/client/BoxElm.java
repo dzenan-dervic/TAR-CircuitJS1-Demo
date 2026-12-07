@@ -38,6 +38,15 @@ class BoxElm extends GraphicElm {
 
     int getDumpType() { return 'b'; }
 
+    @Override
+    int getNumHandles() { return 2; }
+
+    @Override
+    void drawHandles(Graphics g, Color color) {
+	if (!app.ui.isReadOnly())
+	    super.drawHandles(g, color);
+    }
+
     void drag(int xx, int yy) {
 	x2 = xx;
 	y2 = yy;

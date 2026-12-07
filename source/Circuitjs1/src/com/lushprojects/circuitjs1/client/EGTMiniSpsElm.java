@@ -10,7 +10,7 @@ import com.lushprojects.circuitjs1.client.util.Locale;
 
 /**
  * Mini-SPS Geräteansicht: Eingänge L1/N/I1…I8 oben, Ausgänge Qn (1/2) unten.
- * Varianten 8I/4Q und 8I/8Q. L1/N = Versorgung; I = 230-V-Pegel.
+ * Varianten 8I/4Q und 8I/8Q. L1/N = 230-V-AC-Versorgung; I = AC oder DC gegen N.
  * qMask kommt von FUP-Operanden Q. RUN/STOP-Tasten = Betriebsart.
  */
 class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
@@ -26,6 +26,7 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
     /** Interne Versorgung ~3 W bei 230 V. Ohne N folgt N an L1, |u|≈0. */
     static final double R_SUPPLY = 230 * 230 / 3.0;
     static final double DEFAULT_INPUT_ON_V = 80;
+    static final double DEFAULT_DC_INPUT_ON_V = 12;
     static final double MIN_INPUT_ON_V = 1;
     static final double MAX_INPUT_ON_V = 400;
 
@@ -42,7 +43,10 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
     double qCurCount[];
     EGTAcLevelHold supplyHold = new EGTAcLevelHold();
     EGTAcLevelHold iHold[] = new EGTAcLevelHold[N_IN];
+    boolean inputDc;
+    boolean dcInputOn[] = new boolean[N_IN];
     double inputOnVoltage = DEFAULT_INPUT_ON_V;
+    EditInfo inputVoltageEditInfo;
     /** Unsichtbarer Logiktraeger fuer reine FUP-Arbeitsflaechen. */
     boolean backgroundFupHost;
     /** Von der HTML-HMI gesetztes Prozessabbild I1...I8 im Hintergrundmodus. */
@@ -97,21 +101,24 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	allocQArrays();
 	allocIHolds();
     
+	double savedInputVoltage = Double.NaN;
 	while (st.hasMoreTokens()) {
 	    String token = st.nextToken();
 	    if (token.startsWith("spsin=")) {
 		try {
-		    inputOnVoltage = validInputOnVoltage(
-			    Double.parseDouble(token.substring(6)));
+		    savedInputVoltage = Double.parseDouble(token.substring(6));
 		} catch (NumberFormatException e) {
-		    inputOnVoltage = DEFAULT_INPUT_ON_V;
+		    savedInputVoltage = Double.NaN;
 		}
+	    } else if (token.equals("spsdc=1")) {
+		inputDc = true;
 	    } else if (token.equals("bg=1")) {
 		backgroundFupHost = true;
 	    } else if (note.length() == 0) {
 		note = EGTNote.clamp(CustomLogicModel.unescape(token));
 	    }
 	}
+	inputOnVoltage = validInputOnVoltage(savedInputVoltage, inputDc);
 	if (backgroundFupHost) {
 	    layoutPins();
 	    allocNodes();
@@ -120,9 +127,46 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 }
 
     static double validInputOnVoltage(double value) {
+	return validInputOnVoltage(value, false);
+    }
+
+    static double validInputOnVoltage(double value, boolean dc) {
 	return !Double.isNaN(value) && !Double.isInfinite(value)
 		&& value >= MIN_INPUT_ON_V && value <= MAX_INPUT_ON_V
-		? value : DEFAULT_INPUT_ON_V;
+		? value : dc ? DEFAULT_DC_INPUT_ON_V : DEFAULT_INPUT_ON_V;
+    }
+
+    double defaultInputOnVoltage() {
+	return inputDc ? DEFAULT_DC_INPUT_ON_V : DEFAULT_INPUT_ON_V;
+    }
+
+    void resetInputLevels() {
+	allocIHolds();
+	for (int i = 0; i < N_IN; i++) {
+	    iHold[i].reset();
+	    dcInputOn[i] = false;
+	}
+	iMask = lcdIMask = hmiInputMask = 0;
+    }
+
+    void setInputDc(boolean dc) {
+	if (inputDc == dc)
+	    return;
+	boolean useDefault = inputOnVoltage == defaultInputOnVoltage();
+	inputDc = dc;
+	if (useDefault)
+	    inputOnVoltage = defaultInputOnVoltage();
+	resetInputLevels();
+    }
+
+    boolean senseInput(int channel, double voltage, double dt) {
+	if (!inputDc)
+	    return iHold[channel].update(voltage, dt,
+		    inputOnVoltage, inputOnVoltage * 0.25);
+	// DC: positive Pegel mit Hysterese, ohne AC-Nulldurchgangshaltezeit.
+	dcInputOn[channel] = dt > 0 && (dcInputOn[channel]
+		? voltage > inputOnVoltage * 0.75 : voltage >= inputOnVoltage);
+	return dcInputOn[channel];
     }
 
     void allocIHolds() {
@@ -150,7 +194,7 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	if (channel < 1 || channel > N_IN)
 	    return false;
 	int bit = 1 << (channel - 1);
-	if (Math.abs(voltage) >= inputOnVoltage)
+	if ((inputDc ? voltage : Math.abs(voltage)) >= inputOnVoltage)
 	    hmiInputMask |= bit;
 	else
 	    hmiInputMask &= ~bit;
@@ -185,7 +229,7 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
     }
 
     /**
-     * I-Klemme High bei 230 V gegen N; Versorgung nur bei geschlossenem L1–N.
+     * Eingangsart gilt fuer I1–I8; die Versorgung L1–N bleibt 230 V AC.
      */
     void senseAcLevels(double dt) {
 	allocIHolds();
@@ -199,8 +243,7 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	if (volts == null || volts.length < N_TOP) {
 	    run = false;
 	    supplyOk = false;
-	    iMask = 0;
-	    lcdIMask = 0;
+	    resetInputLevels();
 	    return;
 	}
 	double vN = volts[1];
@@ -209,13 +252,11 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	iMask = 0;
 	lcdIMask = 0;
 	if (!supplyOk) {
-	    for (int i = 0; i < N_IN; i++)
-		iHold[i].reset();
+	    resetInputLevels();
 	    return;
 	}
 	for (int i = 0; i < N_IN; i++) {
-	    if (iHold[i].update(volts[2 + i] - vN, dt,
-		    inputOnVoltage, inputOnVoltage * 0.25))
+	    if (senseInput(i, volts[2 + i] - vN, dt))
 		iMask |= 1 << i;
 	}
 	lcdIMask = iMask;
@@ -535,9 +576,7 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	supplyOk = false;
 	run = false;
 	supplyHold.reset();
-	allocIHolds();
-	for (int i = 0; i < N_IN; i++)
-	    iHold[i].reset();
+	resetInputLevels();
     }
 
     void doStep() {
@@ -645,10 +684,11 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 		int acLeft = pins[0].post.x - twL1 / 2 -8;
 		int midIn = (pins[2].post.x + pins[N_TOP - 1].post.x) / 2;
 		String ac = "AC 230 V";
-		String ein = "Eingänge " + N_IN + " × AC";
+		String inputType = inputDc ? "DC" : "AC";
+		String ein = "Eingänge " + N_IN + " × " + inputType;
 		String extraIn = EGTMiniSpsLink.extraLabel(designation);
 		if (extraIn.length() > 0)
-		    ein = "Eingänge " + extraIn + " · " + N_IN + " × AC";
+		    ein = "Eingänge " + extraIn + " · " + N_IN + " × " + inputType;
 		int twEin = (int) g.context.measureText(ein).getWidth();
 		g.drawString(ac, acLeft, infoY);
 		g.drawString(ein, midIn - twEin / 2, infoY);
@@ -947,7 +987,8 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	return super.dump() + " " + sizeX + " " + sizeY + " " + variant + " "
 		+ qMask + " " + (runEnable ? 1 : 0) + " "
 		+ CustomLogicModel.escape(designation) + EGTNote.dumpSuffix(note)
-		+ (inputOnVoltage == DEFAULT_INPUT_ON_V ? "" : " spsin=" + inputOnVoltage)
+		+ (inputDc ? " spsdc=1" : "")
+		+ (inputOnVoltage == defaultInputOnVoltage() ? "" : " spsin=" + inputOnVoltage)
 		+ (backgroundFupHost ? " bg=1" : "");
     }
 
@@ -960,7 +1001,9 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	XMLSerializer.dumpAttr(elem, "qm", qMask);
 	XMLSerializer.dumpAttr(elem, "re", runEnable ? 1 : 0);
 	XMLSerializer.dumpAttr(elem, "des", designation);
-	if (inputOnVoltage != DEFAULT_INPUT_ON_V)
+	if (inputDc)
+	    XMLSerializer.dumpAttr(elem, "spsdc", 1);
+	if (inputOnVoltage != defaultInputOnVoltage())
 	    XMLSerializer.dumpAttr(elem, "spsin", inputOnVoltage);
 	if (backgroundFupHost)
 	    XMLSerializer.dumpAttr(elem, "bg", 1);
@@ -975,8 +1018,9 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	qMask = xml.parseIntAttr("qm", 0);
 	runEnable = xml.parseIntAttr("re", 1) != 0;
 	designation = xml.parseStringAttr("des", designation);
+	inputDc = xml.parseIntAttr("spsdc", 0) == 1;
 	inputOnVoltage = validInputOnVoltage(
-		xml.parseDoubleAttr("spsin", DEFAULT_INPUT_ON_V));
+		xml.parseDoubleAttr("spsin", defaultInputOnVoltage()), inputDc);
 	backgroundFupHost = xml.parseIntAttr("bg", 0) != 0;
 	note = EGTNote.undumpXml(xml, note);
 	setSize(2);
@@ -985,7 +1029,7 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	allocNodes();
 	syncEndpoints();
 	allocQArrays();
-	allocIHolds();
+	resetInputLevels();
     }
 
     int getDumpType() { return 466; }
@@ -996,7 +1040,9 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 		+ (variant == VARIANT_8Q ? " 8I/8Q" : " 8I/4Q");
 	arr[1] = run ? "RUN" : (runEnable ? "STOP (L1/N)" : "STOP (Taste)");
 	arr[2] = "I=" + bitString(iMask, N_IN) + "  Q=" + bitString(qMask, nOut());
-	arr[3] = "I1-I8 EIN ab |U(I-N)| = " + inputOnVoltage + " V";
+	arr[3] = "I1-I8 " + (inputDc ? "DC: U(I-N)" : "AC: |U(I-N)|")
+		+ " EIN ab " + inputOnVoltage + " V";
+	arr[4] = "SPS-Versorgung: 230 V AC an L1/N";
     }
 
     String bitString(int mask, int n) {
@@ -1018,10 +1064,19 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	    return ei;
 	}
 	if (n == 2) {
-	    return new EditInfo("Eingang EIN ab (V), I1-I8", inputOnVoltage)
-		    .setPositive().disallowSliders();
+	    EditInfo ei = new EditInfo("Eingangsart, I1-I8 (Bezug: N)", 0, -1, -1);
+	    ei.choice = new Choice();
+	    ei.choice.add("AC — Wechselspannung");
+	    ei.choice.add("DC — Gleichspannung, positiv gegen N");
+	    ei.choice.select(inputDc ? 1 : 0);
+	    return ei;
 	}
 	if (n == 3) {
+	    inputVoltageEditInfo = new EditInfo("Eingang EIN ab (V), I1-I8", inputOnVoltage)
+		    .setPositive().disallowSliders();
+	    return inputVoltageEditInfo;
+	}
+	if (n == 4) {
 	    EditInfo ei = new EditInfo("", 0, -1, -1);
 	    ei.button = new Button(Locale.LS("FUP-Operanden anlegen"));
 	    return ei;
@@ -1047,7 +1102,15 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	    }
 	    return;
 	}
-	if (n == 2) {
+	if (n == 2 && ei.choice != null) {
+	    setInputDc(ei.choice.getSelectedIndex() == 1);
+	    if (inputVoltageEditInfo != null && inputVoltageEditInfo.textf != null) {
+		inputVoltageEditInfo.value = inputOnVoltage;
+		inputVoltageEditInfo.textf.setText(String.valueOf(inputOnVoltage));
+	    }
+	    return;
+	}
+	if (n == 3) {
 	    double value;
 	    try {
 		value = Double.parseDouble(ei.textf.getText().trim().replace(',', '.'));
@@ -1063,12 +1126,11 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	    ei.value = value;
 	    if (inputOnVoltage != value) {
 		inputOnVoltage = value;
-		for (int i = 0; i < N_IN; i++)
-		    iHold[i].reset();
+		resetInputLevels();
 	    }
 	    return;
 	}
-	if (n == 3)
+	if (n == 4)
 	    spawnFupOperands();
     }
 

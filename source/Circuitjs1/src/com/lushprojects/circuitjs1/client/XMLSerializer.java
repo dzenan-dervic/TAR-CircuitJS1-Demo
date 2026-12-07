@@ -120,7 +120,8 @@ class XMLSerializer {
         f |= app.autoDCOnReset ? 128 : 0;
         f |= menus.noEditCheckItem.getState() ? 256 : 0;
 	UIManager ui = app.ui;
-	f |= ui.egtRealtimeAvailable ? 512 : 0;
+	f |= ui.egtRealtimeAvailable ? CircuitLoader.FLAG_REALTIME_AVAILABLE : 0;
+	f |= ui.isEgtRealtimeMode() ? CircuitLoader.FLAG_REALTIME_ACTIVE : 0;
 	XMLSerializer.dumpAttr(root, "f", f);
 	XMLSerializer.dumpAttr(root, "ts", ui.getMaxTimeStepForDump());
 	XMLSerializer.dumpAttr(root, "ic", ui.getIterCountForDump());

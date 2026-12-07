@@ -233,6 +233,22 @@ class EGTStyle {
     }
 
     /** Strompunkte entlang eines Polylinienzugs (Schaltstrecke, nicht Sehne). */
+    static void drawMotorPe(Graphics g, CircuitElm elm, Point post, int cx, int cy,
+                            int radius, Color stroke) {
+        double dx = (double) post.x - cx, dy = (double) post.y - cy;
+        double length = Math.hypot(dx, dy);
+        if (length <= radius)
+            return;
+        int rimX = cx + (int) Math.round(dx * radius / length);
+        int rimY = cy + (int) Math.round(dy * radius / length);
+        g.setColor(stroke);
+        g.setLineWidth(2);
+        g.drawLine(rimX, rimY, post.x, post.y);
+        g.setLineWidth(1);
+        drawPinLabelBeside(g, elm, post.x, post.y - 5, "PE", CircuitElm.whiteColor);
+        elm.adjustBbox(post.x - 8, post.y - 16, post.x + 16, post.y + 8);
+    }
+
     static void drawDotsAlong(CircuitElm elm, Graphics g, double pos,
 			      Point[] pts) {
 	if (elm == null || pts == null || pts.length < 2)
@@ -1070,11 +1086,17 @@ class EGTStyle {
 	    }
 	}
 
+	drawZeitContactMark(g, cy, u, axisX, kneeY, tipX, bladeTipY,
+			   offDelay, blink, combined);
+    }
+
+    static void drawZeitContactMark(Graphics g, int cy, int u, int pivotX, int kneeY,
+				    int tipX, int bladeTipY, boolean offDelay,
+				    boolean blink, boolean combined) {
 	double den = bladeTipY - kneeY;
 	if (Math.abs(den) < 0.001)
 	    den = 1;
-	double armAt = (!nc && closed) ? axisX
-		: axisX + ((cy - kneeY) / den) * (tipX - axisX);
+	double armAt = pivotX + ((cy - kneeY) / den) * (tipX - pivotX);
 
 	if (blink) {
 	    // Fachkunde: senkrechte S-Kurve mit waagerechter Mittellinie zum Messer.
@@ -1096,10 +1118,8 @@ class EGTStyle {
 	double y1 = cy - gap / 2;
 	double y2 = cy + gap / 2;
 	boolean onDelay = !offDelay;
-	double armY1 = (!nc && closed) ? axisX
-		: axisX + ((y1 - kneeY) / den) * (tipX - axisX);
-	double armY2 = (!nc && closed) ? axisX
-		: axisX + ((y2 - kneeY) / den) * (tipX - axisX);
+	double armY1 = pivotX + ((y1 - kneeY) / den) * (tipX - pivotX);
+	double armY2 = pivotX + ((y2 - kneeY) / den) * (tipX - pivotX);
 	double halfGap = gap / 2;
 	if (halfGap >= rad)
 	    halfGap = rad * 0.85;

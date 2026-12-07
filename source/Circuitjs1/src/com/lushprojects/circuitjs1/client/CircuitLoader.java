@@ -27,6 +27,10 @@ public class CircuitLoader {
     static final int RC_NO_CENTER    = 2;
     static final int RC_SUBCIRCUITS  = 4;
     static final int RC_KEEP_TITLE   = 8;
+    static final int RC_DEFAULT_SPEED = 16;
+    static final int FLAG_REALTIME_AVAILABLE = 512;
+    static final int FLAG_REALTIME_ACTIVE = 1024;
+    private boolean realtimeOnLoad;
 
     public CircuitLoader(CirSim app, SimulationManager sim,
                          ScopeManager scopes, Menus menus) {
@@ -37,6 +41,9 @@ public class CircuitLoader {
     }
 
     public void clearCircuit() {
+        app.ui.setWorkshopCircuit(null);
+        realtimeOnLoad = false;
+        app.ui.setEgtRealtimeAvailable(false);
 	WireRouter.lastRouter = null;
         app.mouse.clearMouseElm();
         for (CircuitElm ce : app.elmList) {
@@ -55,7 +62,7 @@ public class CircuitLoader {
         menus.showValuesCheckItem.setState(true);
         app.autoDCOnReset = false;
         app.setGrid();
-        app.ui.speedBar.setValue(117);
+        app.ui.speedBar.setValue(UIManager.DEFAULT_SIMULATION_SPEED);
         app.ui.currentBar.setValue(50);
         app.ui.powerBar.setValue(50);
         CircuitElm.voltageRange = 5;
@@ -228,6 +235,14 @@ public class CircuitLoader {
             }
         }
 
+        if ((flags & RC_RETAIN) == 0)
+            WireElm.connectStraightWireJunctions(app.elmList);
+        if ((flags & RC_DEFAULT_SPEED) != 0)
+            app.ui.speedBar.setValue(UIManager.DEFAULT_SIMULATION_SPEED);
+        if (realtimeOnLoad) {
+            realtimeOnLoad = false;
+            app.ui.setEgtRealtimeMode(true);
+        }
         app.needAnalyze();
         if ((flags & RC_NO_CENTER) == 0)
             app.centerCircuit();
@@ -275,8 +290,8 @@ public class CircuitLoader {
         menus.showValuesCheckItem.setState((flags & 16) == 0);
         sim.adjustTimeStep = (flags & 64) != 0;
         app.autoDCOnReset = (flags & 128) != 0;
-        // 512 = optionaler EGT-Echtzeitmodus; standardmäßig ausgeschaltet.
-        app.ui.setEgtRealtimeAvailable((flags & 512) != 0);
+        app.ui.setEgtRealtimeAvailable((flags & FLAG_REALTIME_AVAILABLE) != 0);
+        realtimeOnLoad = (flags & FLAG_REALTIME_ACTIVE) != 0;
         // 256 = Lage sperren (TAR-Dervic): Klick auf Taster bleibt, Verschieben aus.
         // Dateien ohne Bit laden entsperrt. URL ?editable=false bleibt zwingend.
         app.ui.setLayoutLockAvailable((flags & 256) != 0);
@@ -284,7 +299,7 @@ public class CircuitLoader {
             app.ui.setLayoutLocked((flags & 256) != 0);
     }
 
-    void loadFileFromURL(String url) {
+    void loadFileFromURL(String url, final String circuitFile) {
 	RequestBuilder requestBuilder = new RequestBuilder(RequestBuilder.GET, url);
 	
 	try {
@@ -297,7 +312,8 @@ public class CircuitLoader {
 		public void onResponseReceived(Request request, Response response) {
 		    if (response.getStatusCode()==Response.SC_OK) {
 			String text = response.getText();
-			readCircuit(text, CircuitLoader.RC_KEEP_TITLE);
+			readCircuit(text, RC_KEEP_TITLE | RC_DEFAULT_SPEED);
+			app.ui.setWorkshopCircuit(circuitFile);
 			app.allowSave(false);
 			app.unsavedChanges = false;
 		    }

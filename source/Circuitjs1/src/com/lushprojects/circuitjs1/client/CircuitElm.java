@@ -22,13 +22,11 @@ package com.lushprojects.circuitjs1.client;
 import java.util.Vector;
 
 import com.google.gwt.canvas.dom.client.CanvasGradient;
-import com.google.gwt.canvas.dom.client.Context2d;
 import com.google.gwt.canvas.dom.client.Context2d.LineCap;
 import com.google.gwt.core.client.JavaScriptObject;
 import com.google.gwt.core.client.JsArrayString;
 import com.google.gwt.i18n.client.NumberFormat;
 import com.google.gwt.storage.client.Storage;
-import com.google.gwt.user.client.Random;
 import com.lushprojects.circuitjs1.client.util.Locale;
 
 import com.google.gwt.xml.client.Document;
@@ -477,7 +475,8 @@ public abstract class CircuitElm implements Editable {
 
     int snapGrid(int z) { return app.snapGrid(z); }
 
-    final int CURRENT_TOO_FAST = 100;
+    private static final int DOT_SPACING = 16;
+    private static final double MAX_DOT_STEP = 6;
 
     // draw current dots from point a to b
     void drawDots(Graphics g, Point pa, Point pb, double pos) {
@@ -487,26 +486,11 @@ public abstract class CircuitElm implements Editable {
 	int dy = pb.y-pa.y;
 	double dn = Math.sqrt(dx*dx+dy*dy);
 	g.setColor(currentColor);
-	int ds = 16;
-	if (pos == CURRENT_TOO_FAST || pos == -CURRENT_TOO_FAST) {
-	    // current is moving too fast, avoid aliasing by drawing dots at
-	    // random position with transparent yellow line underneath
-	    g.save();
-	    Context2d ctx = g.context;
-	    ctx.setLineWidth(4);
-	    ctx.setGlobalAlpha(.5);
-	    ctx.beginPath();
-	    ctx.moveTo(pa.x, pa.y);
-	    ctx.lineTo(pb.x, pb.y);
-	    ctx.stroke();
-	    g.restore();
-	    pos = Random.nextDouble()*ds;
-	}
-	pos %= ds;
+	pos %= DOT_SPACING;
 	if (pos < 0)
-	    pos += ds;
+	    pos += DOT_SPACING;
 	double di = 0;
-	for (di = pos; di < dn; di += ds) {
+	for (di = pos; di < dn; di += DOT_SPACING) {
 	    int x0 = (int) (pa.x+di*dx/dn);
 	    int y0 = (int) (pa.y+di*dy/dn);
 	    g.fillRect(x0-2, y0-2, 4, 4);
@@ -514,9 +498,13 @@ public abstract class CircuitElm implements Editable {
     }
 
     double addCurCount(double c, double a) {
-	if (c == CURRENT_TOO_FAST || c == -CURRENT_TOO_FAST)
-	    return c;
-	return c+a;
+	return c == 0 ? 0 : wrapDotPhase(c + a);
+    }
+
+    private double wrapDotPhase(double phase) {
+	phase %= DOT_SPACING;
+	// Zero denotes hidden dots. One full spacing is the same visible phase.
+	return phase == 0 ? DOT_SPACING : phase;
     }
     
     Polygon calcArrow(Point a, Point b, double al, double aw) {
@@ -1123,18 +1111,13 @@ public abstract class CircuitElm implements Editable {
   
 	 if (!app.simIsRunning())
 	    return cc;
-	// Hüllkurve |I|: kurze AC-Nullen behalten Punkte; nach Schalter-AUS ausblenden
+	// Retain the phase across an AC zero crossing without leaving dots on an open circuit.
 	double a = Math.abs(cur);
-	dotActivity = Math.max(a, dotActivity * 0.78);
+	dotActivity = Math.max(a, dotActivity * 0.125);
 	if (dotActivity < 1e-8)
 	    return 0;
-	double cadd = cur*currentMult;
-	if (cadd > 6 || cadd < -6)
-	    return CURRENT_TOO_FAST;
-	if (cc == CURRENT_TOO_FAST)
-	    cc = 0;
-	cadd %= 8;
-	return cc + cadd;
+	double step = Math.max(-MAX_DOT_STEP, Math.min(MAX_DOT_STEP, cur * currentMult));
+	return wrapDotPhase(cc + step);
     }
     
     // update and draw current for simple two-terminal element

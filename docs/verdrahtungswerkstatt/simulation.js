@@ -275,6 +275,11 @@ export function createSimulation(ctx) {
     if(ctx.state.engine.setSupplyOn)ctx.state.engine.setSupplyOn(ctx.state.powered);
     if(ctx.state.engine.setRealtime)ctx.state.engine.setRealtime(true);
   }
+  function syncWireSelection(){
+    const wire = ctx.state.selectedWire;
+    const selected = wire && ctx.state.wires.includes(wire) ? wire : null;
+    ctx.state.engine?.highlightWire?.(selected?.a ?? null, selected?.b ?? null);
+  }
   function syncEngine(force){
     if(ctx.state.gesture||ctx.state.pending){ctx.services.simulation.scheduleSync();return;}
     if(!ctx.state.engine||!ctx.state.engine.version){ctx.state.engineOk=false;ctx.services.simulation.setEngineTag('Bridge fehlt',true);ctx.services.simulation.evaluate();return;}
@@ -292,6 +297,7 @@ export function createSimulation(ctx) {
       ctx.state.engineOk=true;
       ctx.state.engineImportError='';
       ctx.state.lastImportedSig=sig;
+      syncWireSelection();
       ctx.services.simulation.applyPresses();
       if(ctx.state.engine.setRunning)ctx.state.engine.setRunning(ctx.services.simulation.wantEngineRun());
       ctx.services.simulation.applySnapshot();
@@ -415,6 +421,26 @@ export function createSimulation(ctx) {
         const api=iframe.contentWindow&&iframe.contentWindow.CircuitJS1;
         if(!api||!api.workbench)return false;
         ctx.state.engine=api.workbench;
+        const wireIndex = key => ctx.state.wires.findIndex(({a,b}) =>
+          a.replace(/\.-$/, '.−') + '|' + b.replace(/\.-$/, '.−') === key);
+        api.workbench.onSelectWire = key => {
+          const index = wireIndex(key);
+          if (index >= 0) ctx.services.editor.selectWire(ctx.state.wires[index]);
+          else if (key == null && ctx.state.selectedWire) ctx.services.editor.clearPick();
+        };
+        api.workbench.onConnect = (from, to) => {
+          if (!ctx.state.engineOk || ctx.state.simMode !== 'aufbau') return;
+          if (!ctx.services.editor.connect(from, to)) return;
+          if (ctx.state.pending) ctx.services.editor.cancel();
+          ctx.services.simulation.syncEngine();
+        };
+        api.workbench.onDisconnect = key => {
+          if (!ctx.state.engineOk || ctx.state.simMode !== 'aufbau') return;
+          const index = wireIndex(key);
+          if (index < 0) return;
+          ctx.services.editor.removeWire(index);
+          ctx.services.simulation.syncEngine();
+        };
         ctx.state.engineOk=true;
         if(ctx.state.engine.setRealtime)ctx.state.engine.setRealtime(true);
         else if(api.setMaxTimeStep)api.setMaxTimeStep(0.001);
@@ -466,6 +492,7 @@ export function createSimulation(ctx) {
     scheduleSync,
     applyPresses,
     syncEngine,
+    syncWireSelection,
     applyLive,
     refreshLive,
     applySnapshot,

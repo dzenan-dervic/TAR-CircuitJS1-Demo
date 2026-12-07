@@ -21,6 +21,7 @@ public class Toolbar extends FlowPanel {
     private Label modeLabel;
     private HashMap<String, Label> highlightableButtons = new HashMap<>();
     private Label activeButton;  // Currently active button
+    private final Button[] conductorButtons = new Button[EGTLeitungElm.ROLE_CUSTOM];
 
     Label resistorButton;
 
@@ -74,6 +75,7 @@ public class Toolbar extends FlowPanel {
 	String gateInfo[] = { andIcon, "AndGateElm", nandIcon, "NandGateElm",
 			      orIcon, "OrGateElm", norIcon, "NorGateElm", xorIcon, "XorGateElm" };
 	add(createButtonSet(gateInfo));
+	add(createConductorTools());
 
         // Create and add the mode label
         modeLabel = new Label("");
@@ -84,6 +86,35 @@ public class Toolbar extends FlowPanel {
     }
 
     public void setModeLabel(String text) { modeLabel.setText(text); }
+
+    private FlowPanel createConductorTools() {
+	FlowPanel tools = new FlowPanel();
+	tools.setStyleName("egt-leiter-tools");
+	tools.getElement().setAttribute("role", "group");
+	tools.getElement().setAttribute("aria-label", Locale.LS("EGT-Leitung"));
+	for (int i = 0; i < conductorButtons.length; i++) {
+	    final int role = i;
+	    String name = EGTLeitungElm.ROLE_LABELS[i];
+	    String label = Locale.LS(EGTLeitungElm.ROLE_MENU[i]);
+	    Button button = new Button(name);
+	    button.setStyleName("egt-leiter-shortcut");
+	    button.addStyleName("egt-leiter-" + name);
+	    button.setTitle(label);
+	    button.getElement().setAttribute("aria-label", label);
+	    button.getElement().setAttribute("aria-pressed", "false");
+	    button.addClickHandler(event -> CirSim.theApp.menus.selectEgtLeiter(role));
+	    conductorButtons[i] = button;
+	    tools.add(button);
+	}
+	return tools;
+    }
+
+    void highlightConductor(boolean drawing) {
+	for (int i = 0; i < conductorButtons.length; i++) {
+	    boolean pressed = drawing && i == EGTLeitungElm.pendingLeiterArt;
+	    conductorButtons[i].getElement().setAttribute("aria-pressed", Boolean.toString(pressed));
+	}
+    }
 
     private Label createIconButton(String icon, String cls) {
 	CirSim app = CirSim.theApp;

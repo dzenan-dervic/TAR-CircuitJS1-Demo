@@ -320,9 +320,10 @@ class EGTKreuzschalterElm extends SwitchElm implements EGTDesignatable {
 	g.drawLine(pAx, pivotY, tipAx, contactY);
 	g.drawLine(pBx, pivotY, tipBx, contactY);
 
-	int linkY = pivotY - Math.max(10, h * 10 / 100);
-	int attachA = pAx + (tipAx - pAx) * 45 / 100;
-	int attachB = pBx + (tipBx - pBx) * 45 / 100;
+	double linkPosition = 0.55;
+	int linkY = pivotY + (int) Math.round((contactY - pivotY) * linkPosition);
+	int attachA = pAx + (int) Math.round((tipAx - pAx) * linkPosition);
+	int attachB = pBx + (int) Math.round((tipBx - pBx) * linkPosition);
 	g.setLineDash(5, 3);
 	g.setLineWidth(2.0);
 	g.drawLine(attachA, linkY, attachB, linkY);

@@ -26,6 +26,7 @@ import com.google.gwt.xml.client.Element;
 
     class RoutedWireElm extends WireElm {
 	ArrayList<Point> routePoints;
+	boolean workshopHighlighted;
 
 	public RoutedWireElm(int xx, int yy) { super(xx, yy); }
 
@@ -217,6 +218,11 @@ import com.google.gwt.xml.client.Element;
 	    }
 	}
 
+	@Override
+	boolean needsHighlight() {
+	    return workshopHighlighted || super.needsHighlight();
+	}
+
 	void draw(Graphics g) {
 	    setVoltageColor(g, volts[0]);
 	    for (int i = 0; i < routePoints.size() - 1; i++)
@@ -254,6 +260,7 @@ import com.google.gwt.xml.client.Element;
 	    if (s.length() > 0)
 		drawValuesOnLongestSegment(g, s);
 	    drawPosts(g);
+	    if (workshopHighlighted) drawHandles(g, selectColor);
 	}
 
 	void drawValuesOnLongestSegment(Graphics g, String s) {
@@ -317,6 +324,116 @@ import com.google.gwt.xml.client.Element;
 	    if (best <= thresh * thresh)
 		return best;
 	    return -1;
+	}
+
+	int movableSegmentAt(int x, int y) {
+	    int nearest = -1;
+	    int distance = 101;
+	    for (int i = 0; i + 1 < routePoints.size(); i++) {
+		Point a = routePoints.get(i), b = routePoints.get(i + 1);
+		if (a.equals(b) || (a.x != b.x && a.y != b.y)) continue;
+		int candidate = segmentDistanceSq(a.x, a.y, b.x, b.y, x, y);
+		if (candidate < distance) {
+		    distance = candidate;
+		    nearest = i;
+		}
+	    }
+	    return nearest;
+	}
+
+	private boolean isBend(int index) {
+	    Point a = routePoints.get(index - 1), b = routePoints.get(index), c = routePoints.get(index + 1);
+	    return !a.equals(b) && !b.equals(c) && ((a.y == b.y && b.x == c.x) || (a.x == b.x && b.y == c.y));
+	}
+
+	int movableBendAt(int x, int y) {
+	    int nearest = -1;
+	    int distance = 65;
+	    for (int i = 1; i + 1 < routePoints.size(); i++) {
+		if (!isBend(i)) continue;
+		Point p = routePoints.get(i);
+		int dx = p.x - x, dy = p.y - y;
+		int candidate = dx * dx + dy * dy;
+		if (candidate < distance) {
+		    distance = candidate;
+		    nearest = i;
+		}
+	    }
+	    return nearest;
+	}
+
+	void drawBendHandles(Graphics g) {
+	    g.setColor(selectColor);
+	    for (int i = 1; i + 1 < routePoints.size(); i++) {
+		if (!isBend(i)) continue;
+		Point p = routePoints.get(i);
+		g.context.beginPath();
+		g.context.moveTo(p.x, p.y - 5);
+		g.context.lineTo(p.x + 5, p.y);
+		g.context.lineTo(p.x, p.y + 5);
+		g.context.lineTo(p.x - 5, p.y);
+		g.context.closePath();
+		g.context.fill();
+	    }
+	}
+
+	void moveBend(ArrayList<Point> original, int index, int dx, int dy) {
+	    if (dx == 0 && dy == 0) {
+		setPoints(original);
+		return;
+	    }
+	    Point a = original.get(index - 1), b = original.get(index), c = original.get(index + 1);
+	    Point corner = new Point(b.x + dx, b.y + dy);
+	    boolean incomingHorizontal = a.y == b.y;
+	    Point before = incomingHorizontal ? new Point(a.x, corner.y) : new Point(corner.x, a.y);
+	    Point after = incomingHorizontal ? new Point(corner.x, c.y) : new Point(c.x, corner.y);
+	    ArrayList<Point> points = new ArrayList<>(original);
+	    points.set(index - 1, before);
+	    points.set(index, corner);
+	    points.set(index + 1, after);
+	    if (index + 2 == original.size()) points.add(c);
+	    if (index == 1) points.add(0, a);
+	    setOrthogonalRoute(points);
+	}
+
+	void moveSegment(ArrayList<Point> original, int index, int dx, int dy) {
+	    Point first = original.get(index), last = original.get(index + 1);
+	    if (first.y == last.y) dx = 0;
+	    else dy = 0;
+	    if (dx == 0 && dy == 0) {
+		setPoints(original);
+		return;
+	    }
+	    ArrayList<Point> points = new ArrayList<>(original);
+	    points.set(index, new Point(first.x + dx, first.y + dy));
+	    points.set(index + 1, new Point(last.x + dx, last.y + dy));
+	    if (index == 0) points.add(0, first);
+	    if (index + 2 == original.size()) points.add(last);
+	    setOrthogonalRoute(points);
+	}
+
+	private void setOrthogonalRoute(ArrayList<Point> points) {
+	    ArrayList<Point> corners = new ArrayList<>();
+	    for (Point point : points) {
+		int size = corners.size();
+		if (size > 0) {
+		    Point previous = corners.get(size - 1);
+		    if (previous.equals(point)) continue;
+		    if (previous.x != point.x && previous.y != point.y) {
+			corners.add(new Point(previous.x, point.y));
+			corners.add(point);
+			continue;
+		    }
+		}
+		if (size > 1) {
+		    Point a = corners.get(size - 2), b = corners.get(size - 1);
+		    if ((a.x == b.x && b.x == point.x && (long)(b.y - a.y) * (point.y - b.y) >= 0)
+			    || (a.y == b.y && b.y == point.y && (long)(b.x - a.x) * (point.x - b.x) >= 0))
+			corners.remove(size - 1);
+		}
+		corners.add(point);
+	    }
+	    setPoints(corners);
 	}
 
 	// distance squared from point (gx,gy) to line segment (ax,ay)-(bx,by)

@@ -1,6 +1,6 @@
 /*
     TAR-Dervic EGT: FUP-Operanden I1…I8 / Q1…Q8 (LOGO-Adressen), Dump 467 / 468
-    Optik: weißes Quadrat, I/Q innen, Adresse oben — Fachkunde / Soft Comfort.
+    Optik: weißes Quadrat mit vollständiger I-/Q-Adresse innen.
 */
 
 package com.lushprojects.circuitjs1.client;
@@ -34,6 +34,7 @@ abstract class EGTFupOperandElm extends ChipElm {
 
     EGTFupOperandElm(int xx, int yy) {
 	super(xx, yy);
+	momentary = true;
 	setSize(1);
 	sizeX = DEF_SIZE;
 	sizeY = DEF_SIZE;
@@ -120,6 +121,12 @@ abstract class EGTFupOperandElm extends ChipElm {
     }
 
     int getPostCount() { return 1; }
+    int getNumHandles() { return 0; }
+
+    int getHandleGrabbedClose(int xtest, int ytest, int deltaSq, int minSize) {
+        lastHandleGrabbed = -1;
+        return -1;
+    }
     /** Keine starre Quelle gegen Masse — sonst Kurzschluss, wenn mehrere I auf ein Q gehen. */
     int getVoltageSourceCount() { return 0; }
     boolean nonLinear() { return isInputOperand(); }
@@ -178,6 +185,30 @@ abstract class EGTFupOperandElm extends ChipElm {
      */
     int getLeadPost(int px, int py) {
 	return -1;
+    }
+
+    /** Das Leitungsraster darf einen sichtbaren 8er-FUP-Post nicht auf 16 verschieben. */
+    static void snapWireEndpoint(WireElm wire, int handle, int gx, int gy,
+                                 Vector<CircuitElm> elements) {
+        Point closest = null;
+        int bestDistance = 65;
+        for (CircuitElm elm : elements) {
+            if (!(elm instanceof EGTFupOperandElm))
+                continue;
+            Point post = elm.getPost(0);
+            int dx = post.x - gx, dy = post.y - gy;
+            int distance = dx * dx + dy * dy;
+            if (distance < bestDistance) {
+                closest = post;
+                bestDistance = distance;
+            }
+        }
+        if (closest != null) {
+            int wireHandle = handle == 1 && wire instanceof EGTLeitungElm
+                    ? wire.getPostCount() - 1 : handle;
+            wire.movePoint(wireHandle, closest.x - (handle == 0 ? wire.x : wire.x2),
+                    closest.y - (handle == 0 ? wire.y : wire.y2));
+        }
     }
 
     boolean creationFailed() {
@@ -293,25 +324,20 @@ abstract class EGTFupOperandElm extends ChipElm {
 	    g.setLineWidth(hi ? 2.2 : 1.6);
 	    g.drawRect(xr, yr, xs, ys);
 
-	    String letter = isInputOperand() ? "I" : "Q";
+	    String addr = addrText();
 	    int fs = Math.max(12, 11 * csize);
 	    g.setFont(new Font("bold", 0, fs));
 	    g.setColor(hi ? COL_HI : Color.black);
-	    int tw = (int) g.context.measureText(letter).getWidth();
-	    g.drawString(letter, cx - tw / 2, cy + fs / 3);
+	    int tw = (int) g.context.measureText(addr).getWidth();
+	    g.drawString(addr, cx - tw / 2, cy + fs / 3);
 
-	    String addr = addrText();
 	    String extra = EGTMiniSpsLink.extraLabel(spsDes);
-	    int afs = Math.max(10, 8 * csize);
-	    g.setFont(new Font("normal", 0, afs));
-	    g.setColor(needsHighlight() ? selectColor : whiteColor);
-	    int atw = (int) g.context.measureText(addr).getWidth();
-	    g.drawString(addr, cx - atw / 2, yr - 4);
 	    if (extra.length() > 0) {
 		g.setFont(EGTStyle.pinLabelFont());
+		g.setColor(needsHighlight() ? selectColor : whiteColor);
 		int etw = (int) g.context.measureText(extra).getWidth();
-		g.drawString(extra, cx - etw / 2, yr - 4 - afs - 2);
-		adjustBbox(xr - 4, yr - 4 - afs - 16, xr + xs + 4, yr + ys + 4);
+		g.drawString(extra, cx - etw / 2, yr - 4);
+		adjustBbox(xr - 4, yr - 20, xr + xs + 4, yr + ys + 4);
 	    }
 
 	    drawPost(g, pins[0].post);

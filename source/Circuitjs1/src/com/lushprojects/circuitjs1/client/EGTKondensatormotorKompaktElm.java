@@ -139,21 +139,24 @@ class EGTKondensatormotorKompaktElm extends ChipElm implements EGTDesignatable {
     boolean isWireEquivalent() { return false; }
     boolean isRemovableWire() { return false; }
     String getChipName() { return "EGT-Kondensatormotor (vereinfacht)"; }
-    int getPostCount() { return 2; }
+    boolean hasPeTerminal() { return hasFlag(EGTDrehstrommotorElm.FLAG_PE_TERMINAL); }
+    int getPostCount() { return hasPeTerminal() ? 3 : 2; }
     int getInternalNodeCount() { return 0; }
     int getVoltageSourceCount() { return 0; }
 
     void setupPins() {
         applySize();
-        pins = new Pin[2];
+        pins = new Pin[getPostCount()];
         pins[0] = new Pin(sizeX / 2, SIDE_N, "L");
         pins[1] = new Pin(sizeX / 2, SIDE_S, "N");
         pins[0].output = false;
         pins[1].output = false;
+        if (hasPeTerminal())
+            pins[2] = new Pin(sizeY / 2, SIDE_W, "PE");
     }
 
     void layoutPins() {
-        if (pins == null || pins.length != 2)
+        if (pins == null || pins.length != getPostCount())
             setupPins();
         else {
             applySize();
@@ -392,6 +395,8 @@ class EGTKondensatormotorKompaktElm extends ChipElm implements EGTDesignatable {
 
             EGTStyle.drawPinLabelToward(g, this, a.x, a.y, cx, "L", whiteColor);
             EGTStyle.drawPinLabelToward(g, this, b.x, b.y, cx, "N", whiteColor);
+            if (hasPeTerminal())
+                EGTStyle.drawMotorPe(g, this, pins[2].post, cx, cy, r, stroke);
             drawPosts(g);
 
             String status = statusText();

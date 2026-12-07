@@ -191,6 +191,7 @@ public class JSInterface {
 	app.ui.setEgtRealtimeMode(on);
     }
     String workbenchReadSnapshot() { return workbench.readSnapshot(); }
+    void workbenchHighlightWire(String from, String to) { workbench.highlightWire(from, to); }
     double getTime() { return app.sim.t; }
     String pumpReadSnapshot() { return pump.readSnapshot(); }
     boolean pumpDeviceAction(String id, String action) { return pump.setDeviceAction(id, action); }
@@ -268,7 +269,8 @@ public class JSInterface {
 		setRatings: $entry(function(id, nv, np) { return that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchSetRatings(Ljava/lang/String;DD)(id, +nv, +np); }),
 		setAcMotorRatings: $entry(function(id, kw, eta) { return that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchSetAcMotorRatings(Ljava/lang/String;DD)(id, +kw, +eta); }),
 		setRealtime: $entry(function(on) { that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchSetRealtime(Z)(!!on); }),
-		readSnapshot: $entry(function() { return that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchReadSnapshot()(); })
+		readSnapshot: $entry(function() { return that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchReadSnapshot()(); }),
+		highlightWire: $entry(function(from, to) { that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchHighlightWire(Ljava/lang/String;Ljava/lang/String;)(from, to); })
 	    }
 	};
 	var hook = $wnd.oncircuitjsloaded;
@@ -280,6 +282,21 @@ public class JSInterface {
 	var hook = $wnd.CircuitJS1.onupdate;
 	if (hook)
 	    hook($wnd.CircuitJS1);
+    }-*/;
+
+    native void callWorkbenchDisconnect(String key) /*-{
+	var hook = $wnd.CircuitJS1.workbench.onDisconnect;
+	if (hook) hook(key);
+    }-*/;
+
+    native void callWorkbenchConnect(String from, String to) /*-{
+	var hook = $wnd.CircuitJS1.workbench.onConnect;
+	if (hook) hook(from, to);
+    }-*/;
+
+    native void callWorkbenchSelect(String key) /*-{
+	var hook = $wnd.CircuitJS1.workbench.onSelectWire;
+	if (hook) hook(key);
     }-*/;
 
     native void callAnalyzeHook() /*-{

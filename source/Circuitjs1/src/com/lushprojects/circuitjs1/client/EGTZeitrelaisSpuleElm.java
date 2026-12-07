@@ -238,18 +238,17 @@ class EGTZeitrelaisSpuleElm extends ChipElm implements EGTZeitrelaisSource, EGTD
 	    current = 0;
 	    hold.reset();
 	    coilOn = false;
-	    EGTZeitrelaisLink.updateFromCoil(designation, false, delayMode(),
-					    delay, delayOff);
 	    return;
 	}
 	current = (volts[0] - volts[1]) / resistance;
 	EGTStyle.pinCurrentThru(pins, 0, 1, current);
-	double iNom = nom_v / resistance;
-	// Nicht |u| < 15 % Un: bei 50 Hz wäre das jeder Nulldurchgang →
-	// lastTransition reset, Einschaltverzögerung läuft nie ab.
-	coilOn = hold.update(current, iNom, sim.timeStep);
+    }
+
+    void stepFinished() {
+	// Zwischenlösungen dürfen die Zeitmessung der AC-Spule nicht zurücksetzen.
+	coilOn = resistance > 0 && hold.update(current, nom_v / resistance, sim.timeStep);
 	EGTZeitrelaisLink.updateFromCoil(designation, coilOn, delayMode(),
-					 delay, delayOff);
+					 delay, delayOff, sim.t);
     }
 
     void boxBounds(int out[]) {

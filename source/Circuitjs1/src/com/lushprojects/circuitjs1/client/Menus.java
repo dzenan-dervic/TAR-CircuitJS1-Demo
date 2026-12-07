@@ -211,6 +211,16 @@ public class Menus {
 	}));
 	m.addItem(showValuesCheckItem = new CheckboxMenuItem(Locale.LS("Show Values")));
 	showValuesCheckItem.setState(true);
+	CheckboxMenuItem crossingBridges = new CheckboxMenuItem(Locale.LS("Show wire crossing bridges"));
+	crossingBridges.setState(sim.getOptionFromStorage("wireCrossingBridges", true));
+	sim.ui.junctions.showCrossingBridges = crossingBridges.getState();
+	crossingBridges.setCommand(() -> {
+	    boolean enabled = crossingBridges.getState();
+	    sim.setOptionInStorage("wireCrossingBridges", enabled);
+	    sim.ui.junctions.showCrossingBridges = enabled;
+	    sim.ui.junctions.rebuild(sim.elmList);
+	});
+	m.addItem(crossingBridges);
 	//m.add(conductanceCheckItem = getCheckItem(LS("Show Conductance")));
 	m.addItem(smallGridCheckItem = new CheckboxMenuItem(Locale.LS("Small Grid"),
 		new Command() { public void execute(){
@@ -255,76 +265,127 @@ public class Menus {
 	    m.addItem(new MenuItem(Locale.LS("Create Test"), new MyCommand("tools", "createTest")));
 	menuBar.addItem(Locale.LS("Tools"), m);
 
-	// EGT symbols (TAR-Dervic) — sits between Tools and Circuits
 	MenuBar egtMenuBar = new MenuBar(true);
 	egtMenuBar.setAutoOpen(true);
+	MenuBar egtGroup0 = new MenuBar(true);
+	egtGroup0.setAutoOpen(true);
 	getClassCheckItem(Locale.LS("EGT-Leitung"), "EGTLeitungElm");
-	egtMenuBar.addItem(Locale.LS("EGT-Leitung"), composeEgtLeitungSubmenu());
-	makeClassCheckItems(egtMenuBar, new String[] {
+	egtGroup0.addItem(Locale.LS("EGT-Leitung"), composeEgtLeitungSubmenu());
+	makeClassCheckItems(egtGroup0, new String[] {
 		"EGT-Installationsleitung (Übersicht)", "EGTInstallationsleitungElm",
 		"EGT-Spannungsquelle (L/N/PE)", "EGTSpannungsquelleElm",
 		"EGT-Drehstromquelle (L1/L2/L3/N/PE)", "EGTDrehstromquelleElm",
 		"EGT-Gleichspannungsquelle (+/Masse)", "EGTGleichspannungsquelleElm",
 		"EGT-Abzweigdose", "EGTAbzweigdoseElm",
 		"EGT-Steckdose (Schuko)", "EGTSteckdoseElm",
+	});
+	egtMenuBar.addItem(Locale.LS("Leitungen & Versorgung"), egtGroup0);
+
+	MenuBar egtGroup1 = new MenuBar(true);
+	egtGroup1.setAutoOpen(true);
+	makeClassCheckItems(egtGroup1, new String[] {
 		"EGT-Ausschalter (rastend)", "EGTAusschalterElm",
 		"EGT-Serienschalter (rastend)", "EGTSerienschalterElm",
 		"EGT-Wechselschalter (rastend)", "EGTWechselschalterElm",
 		"EGT-Kreuzschalter (rastend)", "EGTKreuzschalterElm",
 		"EGT-Taster (tastend)", "EGTTasterElm",
-		"EGT-Leuchte", "EGTLeuchteElm",
-		"EGT-Meldeleuchte", "EGTMeldeleuchteElm",
-		"EGT-Klingel", "EGTKlingelElm",
-		"EGT-Türöffner", "EGTTueroeffnerElm",
-		"EGT-Leistungsschütz (gekoppelt)", "EGTLeistungsschuetzElm",
-		"EGT-Hilfsschütz (gekoppelt)", "EGTHilfsschuetzElm",
-		"EGT-Hilfsschalterblock", "EGTHilfsschalterblockElm",
-		"EGT-Drehstrommotor (Asynchron)", "EGTDrehstrommotorElm",
-		"EGT-Gleichstrommotor", "EGTGleichstrommotorElm",
-		"EGT-Kondensatormotor (vereinfacht)", "EGTKondensatormotorKompaktElm",
-		"EGT-Kondensatormotor (Klemmbrett)", "EGTKondensatormotorElm",
+		"EGT-Not-Aus (rastend, Öffner)", "EGTNotAusElm",
+	});
+	egtMenuBar.addItem(Locale.LS("Schalter & Taster"), egtGroup1);
+
+	MenuBar egtGroup2 = new MenuBar(true);
+	egtGroup2.setAutoOpen(true);
+	makeClassCheckItems(egtGroup2, new String[] {
+		"EGT-Schwimmerschalter", "EGTSchwimmerschalterElm",
+		"EGT-Endschalter / Sicherheitsleiste", "EGTTorSensorElm",
+		"EGT-Lichtschranke (230 V AC / Relais)", "EGTLichtschrankeElm",
+		"EGT-Bewegungsmelder (IR)", "EGTBewegungsmelderElm",
+	});
+	egtMenuBar.addItem(Locale.LS("Sensoren"), egtGroup2);
+
+	MenuBar egtGroup3 = new MenuBar(true);
+	egtGroup3.setAutoOpen(true);
+	makeClassCheckItems(egtGroup3, new String[] {
 		"EGT-Schütz-Spule", "EGTSchuetzSpuleElm",
 		"EGT-Schütz-Leistungskontakte", "EGTSchuetzLeistungskontakteElm",
 		"EGT-Schütz-Hilfskontakt", "EGTSchuetzHilfskontaktElm",
+		"EGT-Leistungsschütz (gekoppelt)", "EGTLeistungsschuetzElm",
+		"EGT-Hilfsschütz (gekoppelt)", "EGTHilfsschuetzElm",
+		"EGT-Hilfsschalterblock", "EGTHilfsschalterblockElm",
+	});
+	egtMenuBar.addItem(Locale.LS("Schütze"), egtGroup3);
+
+	MenuBar egtGroup4 = new MenuBar(true);
+	egtGroup4.setAutoOpen(true);
+	makeClassCheckItems(egtGroup4, new String[] {
 		"EGT-Stromstoßschalter (zusammen)", "EGTStromstossschalterElm",
 		"EGT-Stromstoß-Spule", "EGTStromstossSpuleElm",
 		"EGT-Stromstoß-Kontakt", "EGTStromstossKontaktElm",
 		"EGT-Zeitrelais-Spule (Ein/Aus/Kombiniert/Blinkend)", "EGTZeitrelaisSpuleElm",
 		"EGT-Zeitrelais-Kontakt (Ein/Aus/Kombiniert/Blinkend)", "EGTZeitrelaisKontaktElm",
 		"EGT-Treppenlichtautomat", "EGTTreppenlichtElm",
+	});
+	egtMenuBar.addItem(Locale.LS("Relais & Zeitsteuerung"), egtGroup4);
+
+	MenuBar egtGroup5 = new MenuBar(true);
+	egtGroup5.setAutoOpen(true);
+	makeClassCheckItems(egtGroup5, new String[] {
+		"EGT-Drehstrommotor (Asynchron)", "EGTDrehstrommotorElm",
+		"EGT-Gleichstrommotor", "EGTGleichstrommotorElm",
+		"EGT-Kondensatormotor (vereinfacht)", "EGTKondensatormotorKompaktElm",
+		"EGT-Kondensatormotor (Klemmbrett)", "EGTKondensatormotorElm",
+	});
+	egtMenuBar.addItem(Locale.LS("Motoren"), egtGroup5);
+
+	MenuBar egtGroup6 = new MenuBar(true);
+	egtGroup6.setAutoOpen(true);
+	makeClassCheckItems(egtGroup6, new String[] {
+		"EGT-Motorschutzschalter (3-polig)", "EGTMotorschutzschalterElm",
+		"EGT-Motorschutz-Meldekontakt", "EGTMotorschutzKontaktElm",
 		"EGT-Thermisches Überlastrelais", "EGTUeberlastrelaisElm",
 		"EGT-Überlastrelais (Heizleiter)", "EGTUeberlastHeizleiterElm",
 		"EGT-Überlastrelais-Kontakt", "EGTUeberlastKontaktElm",
-		"EGT-Motorschutzschalter (3-polig)", "EGTMotorschutzschalterElm",
 		"EGT-Sicherung", "EGTSicherungElm",
-		"EGT-Bewegungsmelder (IR)", "EGTBewegungsmelderElm",
-		"EGT-Mini-SPS (LOGO)", "EGTMiniSpsElm",
 	});
-	if (sim.egtHmi)
-	    makeClassCheckItems(egtMenuBar, new String[] {
-		    "EGT-HMI-Geber (Klemme I)", "EGTHmiGeberElm",
-		    "EGT-HMI-Ausgang (Klemme Q)", "EGTHmiLastElm",
-	    });
-	makeClassCheckItems(egtMenuBar, new String[] {
+	egtMenuBar.addItem(Locale.LS("Schutzgeräte"), egtGroup6);
+
+	MenuBar egtGroup7 = new MenuBar(true);
+	egtGroup7.setAutoOpen(true);
+	makeClassCheckItems(egtGroup7, new String[] {
+		"EGT-Leuchte", "EGTLeuchteElm",
+		"EGT-Meldeleuchte", "EGTMeldeleuchteElm",
+		"EGT-Klingel", "EGTKlingelElm",
+		"EGT-Türöffner", "EGTTueroeffnerElm",
+	});
+	egtMenuBar.addItem(Locale.LS("Leuchten & Aktoren"), egtGroup7);
+
+	MenuBar egtGroup8 = new MenuBar(true);
+	egtGroup8.setAutoOpen(true);
+	makeClassCheckItems(egtGroup8, new String[] {
+		"EGT-Mini-SPS (LOGO)", "EGTMiniSpsElm",
 		"EGT-FUP-Eingang (I)", "EGTFupEingangElm",
 		"EGT-FUP-Ausgang (Q)", "EGTFupAusgangElm",
 		"RS/SR-Speicher (FUP)", "RSSpeicherElm",
 		"FUP-Einschaltverzögerung (TON)", "EGTFupTonElm",
 		"FUP-Ausschaltverzögerung (TOF)", "EGTFupTofElm",
 	});
+	if (sim.egtHmi)
+	    makeClassCheckItems(egtGroup8, new String[] {
+		"EGT-HMI-Geber (Klemme I)", "EGTHmiGeberElm",
+		"EGT-HMI-Ausgang (Klemme Q)", "EGTHmiLastElm",
+	    });
+	egtMenuBar.addItem(Locale.LS("SPS & FUP"), egtGroup8);
+
 	egtMenuBar.addSeparator();
-	egtMenuBar.addItem(layoutLockCheckItem = new CheckboxMenuItem(Locale.LS("Lock Layout"),
-		new Command() { public void execute() {
-		    sim.ui.setLayoutLockAvailable(true);
-		    sim.ui.setLayoutLocked(layoutLockCheckItem.getState());
-		}
-	}));
-	egtMenuBar.addItem(new MenuItem(Locale.LS("Torsteuerung"),
+	MenuBar egtExercises = new MenuBar(true);
+	egtExercises.setAutoOpen(true);
+	egtExercises.addItem(new MenuItem(Locale.LS("Torsteuerung"),
 		new MyCommand("egt", "hmi-tor")));
-	egtMenuBar.addItem(new MenuItem(Locale.LS("Pumpensteuerung"),
+	egtExercises.addItem(new MenuItem(Locale.LS("Pumpensteuerung"),
 		new MyCommand("egt", "hmi-pumpe")));
-	egtMenuBar.addItem(new MenuItem(Locale.LS("Verdrahtungswerkstatt"),
+	egtExercises.addItem(new MenuItem(Locale.LS("Verdrahtungswerkstatt"),
 		new MyCommand("egt", "hmi-stecken")));
+	egtMenuBar.addItem(Locale.LS("Anlagen & Übungen"), egtExercises);
 	menuBar.addItem(Locale.LS("EGT"), egtMenuBar);
 
 	mainMenuBar = new MenuBar(true);
@@ -346,7 +407,7 @@ public class Menus {
 	elmMenuBar.addItem(elmFlipXMenuItem =  new MenuItem(Locale.LS("Flip X"),new MyCommand("elm","flipx")));
 	elmMenuBar.addItem(elmFlipYMenuItem =  new MenuItem(Locale.LS("Flip Y"),new MyCommand("elm","flipy")));
 	elmMenuBar.addItem(elmFlipXYMenuItem =  new MenuItem(Locale.LS("Flip XY"),new MyCommand("elm","flipxy")));
-	elmMenuBar.addItem(elmSplitMenuItem = menuItemWithShortcut("", "Split Wire Manually", Locale.LS(ctrlMetaKey + "click"), new MyCommand("elm","split")));
+	elmMenuBar.addItem(elmSplitMenuItem = menuItemWithShortcut("", "Split Wire Manually", postEditShortcut("click"), new MyCommand("elm","split")));
 	elmMenuBar.addItem(elmSliderMenuItem = new MenuItem(Locale.LS("Sliders..."),new MyCommand("elm","sliders")));
 
 	if (sim.egtHmi)
@@ -356,6 +417,10 @@ public class Menus {
     /** Nur Splitscreen: Symbolleiste für Schüler direkt unter Datei/Zeichnen. */
     void composeEgtFupMenuBar() {
 	egtFupMenuBar = new EGTFupBar();
+    }
+
+    private String postEditShortcut(String gesture) {
+	return Locale.LS((isMac ? "Cmd-" : "Ctrl-Shift-") + gesture);
     }
 
     // this is called twice, once for the Draw menu, once for the right mouse popup menu
@@ -558,14 +623,14 @@ public class Menus {
     	MenuBar otherMenuBar = new MenuBar(true);
     	CheckboxMenuItem mi;
     	otherMenuBar.addItem(mi=getClassCheckItem(Locale.LS("Drag All"), "DragAll"));
-    	mi.setShortcut(Locale.LS("(Alt-drag)"));
+	mi.setShortcut("(" + Locale.LS("Ctrl-drag") + " / " + Locale.LS("Alt-drag") + ")");
     	otherMenuBar.addItem(mi=getClassCheckItem(Locale.LS("Drag Row"), "DragRow"));
     	mi.setShortcut(Locale.LS("(A-S-drag)"));
     	otherMenuBar.addItem(mi=getClassCheckItem(Locale.LS("Drag Column"), "DragColumn"));
     	mi.setShortcut(isMac ? Locale.LS("(A-Cmd-drag)") : Locale.LS("(A-M-drag)"));
     	otherMenuBar.addItem(getClassCheckItem(Locale.LS("Drag Selected"), "DragSelected"));
     	otherMenuBar.addItem(mi=getClassCheckItem(Locale.LS("Drag Post"), "DragPost"));
-    	mi.setShortcut("(" + ctrlMetaKey + "drag)");
+	mi.setShortcut("(" + postEditShortcut("drag") + ")");
 
     	mainMenuBar.addItem(SafeHtmlUtils.fromTrustedString(CheckboxMenuItem.checkBoxHtml+Locale.LS("&nbsp;</div>Drag")), otherMenuBar);
 
@@ -602,9 +667,7 @@ public class Menus {
 		    Locale.LS(EGTLeitungElm.ROLE_MENU[i]));
 	    mi.setScheduledCommand(new Command() {
 		public void execute() {
-		    EGTLeitungElm.setPendingLeiterArt(art);
-		    CirSim.theApp.commands.menuPerformed("main",
-			    "EGTLeitungElm");
+		    selectEgtLeiter(art);
 		}
 	    });
 	    egtLeiterWahlItems[i] = mi;
@@ -612,6 +675,12 @@ public class Menus {
 	}
 	refreshEgtLeiterWahl();
 	return bar;
+    }
+
+    void selectEgtLeiter(int art) {
+	if (!sim.ui.isReadOnly())
+	    EGTLeitungElm.setPendingLeiterArt(art);
+	sim.commands.menuPerformed("main", "EGTLeitungElm");
     }
 
     void refreshEgtLeiterWahl() {
@@ -670,6 +739,8 @@ public class Menus {
 		    // processing goes here
 		    if (response.getStatusCode()==Response.SC_OK) {
 		    String text = response.getText();
+		    if ("1".equals(Window.Location.getParameter("unterricht")))
+			text = contactorSetupList(text);
 		    processSetupList(text.getBytes(), openDefault);
 		    // end or processing
 		    }
@@ -684,6 +755,21 @@ public class Menus {
 	}
     }
 		
+    private String contactorSetupList(String setupList) {
+	StringBuilder result = new StringBuilder("# Schütztechnik\n");
+	int depth = 0;
+	for (String line : setupList.split("\\r?\\n")) {
+	    if (depth == 0 && !line.equals("+EGT Contactor Circuits"))
+		continue;
+	    result.append(line).append('\n');
+	    if (line.startsWith("+"))
+		depth++;
+	    if (line.equals("-") && --depth == 0)
+		break;
+	}
+	return result.toString();
+    }
+
     void processSetupList(byte b[], final boolean openDefault) {
 	int len = b.length;
     	MenuBar currentMenuBar;
@@ -691,7 +777,7 @@ public class Menus {
     	int stackptr = 0;
     	currentMenuBar=new MenuBar(true);
     	currentMenuBar.setAutoOpen(true);
-    	menuBar.addItem(Locale.LS("Circuits"), currentMenuBar);
+	menuBar.addItem(Locale.LS("Circuits"), currentMenuBar);
     	stack[stackptr++] = currentMenuBar;
     	int p;
     	for (p = 0; p < len; ) {
@@ -745,7 +831,7 @@ public class Menus {
 	sim.resetEditingContext();
 	// don't avoid caching here, it's unnecessary and makes offline PWA's not work
 	String url=GWT.getModuleBaseURL()+"circuits/"+str; // +"?v="+random.nextInt();
-	sim.loader.loadFileFromURL(url);
+	sim.loader.loadFileFromURL(url, str);
 	if (title != null)
 	    sim.setCircuitTitle(title);
 	sim.unsavedChanges = false;

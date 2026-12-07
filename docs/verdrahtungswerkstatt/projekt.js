@@ -408,6 +408,7 @@ export function createProject(ctx) {
     const arrows = new Map([['ArrowLeft',[36,0]],['ArrowRight',[-36,0]],['ArrowUp',[0,36]],['ArrowDown',[0,-36]]]);
     viewport.addEventListener('keydown',event => {
       event.stopPropagation();
+      if(ctx.services.editor.handleHistoryShortcut(event))return;
       if(!referenceApi || event.ctrlKey || event.metaKey || event.altKey) return;
       const offset = arrows.get(event.key);
       if(offset) referenceApi.reference.pan(...offset);
@@ -515,7 +516,8 @@ export function createProject(ctx) {
     const embedded = Array.isArray(ctx.state.saved?.modules) ? ctx.state.saved : null;
     const recovered = loadStored();
     const original = () => example ? {...example[2](), referenceExample:example[0]} : selfHoldingBoard();
-    const initial = embedded || recovered || (example || selfHolding ? original() : null);
+    const starter = example || selfHolding ? original() : query.has('startaufbau') ? ctx.services.projekt.initial() : null;
+    const initial = embedded || recovered || starter;
     ctx.state.startupBlank = !initial;
     if (initial?.referenceExample) ctx.services.editor.setView('compare');
     restore(initial || {modules:[], wires:[], powered:false});

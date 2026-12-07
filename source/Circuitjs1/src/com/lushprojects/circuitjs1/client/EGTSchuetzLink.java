@@ -238,7 +238,8 @@ class EGTSchuetzCoilHold {
      * Stromkreis offen: |i| ≈ 0 länger als ein 50-Hz-Null (~60 µs).
      * Sonst bleibt avgAbsI nach S1-Auf ~40 ms oben — Kontakte fallen spät.
      */
-    static final double OPEN_S = 0.001;
+    // Ein einzelner 1-ms-Schritt kann genau auf einem AC-Nulldurchgang liegen.
+    static final double OPEN_S = 0.002;
     static final double OPEN_FRAC = 0.02;
 
     double avgAbsI;

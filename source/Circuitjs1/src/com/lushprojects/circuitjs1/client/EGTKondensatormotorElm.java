@@ -143,21 +143,24 @@ class EGTKondensatormotorElm extends ChipElm implements EGTDesignatable {
     boolean isWireEquivalent() { return false; }
     boolean isRemovableWire() { return false; }
     String getChipName() { return "EGT-Kondensatormotor"; }
-    int getPostCount() { return 4; }
+    boolean hasPeTerminal() { return hasFlag(EGTDrehstrommotorElm.FLAG_PE_TERMINAL); }
+    int getPostCount() { return hasPeTerminal() ? 5 : 4; }
     int getInternalNodeCount() { return 0; }
     int getVoltageSourceCount() { return 0; }
 
     void setupPins() {
         applySize();
-        pins = new Pin[4];
+        pins = new Pin[getPostCount()];
         pins[0] = new Pin(2, SIDE_N, "U1");
         pins[1] = new Pin(2, SIDE_S, "U2");
         pins[2] = new Pin(5, SIDE_N, "Z1");
         pins[3] = new Pin(5, SIDE_S, "Z2");
+        if (hasPeTerminal())
+            pins[4] = new Pin(sizeY / 2, SIDE_W, "PE");
     }
 
     void layoutPins() {
-        if (pins == null || pins.length != 4) {
+        if (pins == null || pins.length != getPostCount()) {
             setupPins();
             return;
         }
@@ -300,8 +303,7 @@ class EGTKondensatormotorElm extends ChipElm implements EGTDesignatable {
                 drawDots(g, pin.stub, pin.post, pin.curcount);
             }
 
-            // Fachübliches Motorkennzeichen. Im Stillstand bleibt die Fläche
-            // bewusst ruhig; der Richtungspfeil erscheint nur bei Drehfeld.
+            // Der Propeller steht ohne Drehfeld; die Wicklungsrechnung bleibt unverändert.
             g.setColor(stroke);
             g.setLineWidth(3);
             g.context.setLineCap("butt");
@@ -314,16 +316,15 @@ class EGTKondensatormotorElm extends ChipElm implements EGTDesignatable {
             if (direction != 0) {
                 if (app != null && app.simIsRunning())
                     angle += direction * Math.abs(currentMult) * ARROW_RATE;
-                drawArcArrow(g, cx, cy, r * .78, angle, direction > 0);
             }
+            EGTStyle.drawMotorFan(g, cx, cy, r, angle, direction,
+                    stroke, COL_IDLE, COL_ACCENT);
 
             g.setColor(stroke);
             g.context.setTextAlign("center");
             g.context.setTextBaseline("middle");
-            g.setFont(new Font("normal", 0, Math.max(15, r * 48 / 100)));
-            g.drawString("M", cx, cy - r * 10 / 100);
             g.setFont(new Font("normal", 0, Math.max(10, r * 29 / 100)));
-            g.drawString("1~", cx, cy + r * 29 / 100);
+            g.drawString("1~", cx, cy + r * 78 / 100);
             g.context.setTextAlign("left");
             g.context.setTextBaseline("alphabetic");
 
@@ -332,6 +333,8 @@ class EGTKondensatormotorElm extends ChipElm implements EGTDesignatable {
             for (int i = 0; i != 4; i++)
                 EGTStyle.drawPinLabelToward(g, this, pins[i].post.x,
                         pins[i].post.y, cx, pins[i].text, whiteColor);
+            if (hasPeTerminal())
+                EGTStyle.drawMotorPe(g, this, pins[4].post, cx, cy, r, stroke);
             drawPosts(g);
 
             String status = statusText();

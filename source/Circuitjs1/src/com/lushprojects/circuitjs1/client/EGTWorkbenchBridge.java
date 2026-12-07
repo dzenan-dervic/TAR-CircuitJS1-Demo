@@ -2,6 +2,7 @@ package com.lushprojects.circuitjs1.client;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 
 import com.google.gwt.core.client.JavaScriptObject;
 
@@ -46,8 +47,6 @@ class EGTWorkbenchBridge {
     HashMap<String, EGTZeitrelaisSpuleElm> timers;
     HashMap<String, EGTTreppenlichtElm> staircaseTimers;
     HashMap<String, EGTUeberlastHeizleiterElm> overloadRelays;
-    ArrayList<CircuitElm> commonFrom;
-    ArrayList<CircuitElm> commonTo;
     HashMap<String, EGTSchuetzHilfskontaktElm> auxContacts;
     HashMap<String, EGTGleichstrommotorElm> motors;
     HashMap<String, EGTDrehstrommotorElm> acMotors;
@@ -58,6 +57,11 @@ class EGTWorkbenchBridge {
     HashMap<String, EGTDrehstromquelleElm> mains;
     HashMap<String, Double> mainsSetpoint;
     HashMap<String, WireElm> wireElms;
+    private RoutedWireElm highlightedWire;
+    final HashMap<String, Point> layoutOffsets = new HashMap<>();
+    final HashMap<CircuitElm, String> layoutSymbols = new HashMap<>();
+    final HashMap<String, ArrayList<Point>> manualRoutes = new HashMap<>();
+    final LinkedHashSet<RoutedWireElm> pendingRoutes = new LinkedHashSet<>();
     HashMap<String, EGTWorkbenchMotorProtectionElm> motorProtectors;
     HashMap<String, EGTWorkbenchBreakerElm> breakers;
     HashMap<String, EGTWorkbenchPotElm> potentiometers;
@@ -88,8 +92,6 @@ class EGTWorkbenchBridge {
         timers = new HashMap<String, EGTZeitrelaisSpuleElm>();
         staircaseTimers = new HashMap<String, EGTTreppenlichtElm>();
         overloadRelays = new HashMap<String, EGTUeberlastHeizleiterElm>();
-	commonFrom = new ArrayList<CircuitElm>();
-	commonTo = new ArrayList<CircuitElm>();
 	auxContacts = new HashMap<String, EGTSchuetzHilfskontaktElm>();
 	motors = new HashMap<String, EGTGleichstrommotorElm>();
 	acMotors = new HashMap<String, EGTDrehstrommotorElm>();
@@ -133,6 +135,7 @@ class EGTWorkbenchBridge {
 	    supplyOn = wantSupply;
 	    CircuitElm.voltageRange = 24;
 	    app.ui.setLayoutLocked(true);
+	    app.ui.updateWorkbenchLayout(wantSupply);
 	    app.loader.finishReadCircuit(CircuitLoader.RC_NO_CENTER);
 	    app.sim.analyzeCircuit();
 	    EGTSchuetzLink.refresh(app.sim);
@@ -291,6 +294,7 @@ class EGTWorkbenchBridge {
 
     void setSupplyOn(boolean on) {
 	supplyOn = on;
+	app.ui.updateWorkbenchLayout(on);
         if (!on) for (EGTWorkbenchMotionElm m : motionDetectors.values()) m.reset();
 	for (String id : psus.keySet()) {
 	    EGTGleichspannungsquelleElm g = psus.get(id);
@@ -783,23 +787,27 @@ class EGTWorkbenchBridge {
     private void build(JavaScriptObject components, JavaScriptObject wires, boolean wantSupply) {
 	resetMaps();
 	app.loader.clearCircuit();
+	layoutSymbols.clear();
+	pendingRoutes.clear();
 	int n = getLen(components);
-	for (int i = 0; i < n; i++)
-	    addComponent(getAt(components, i), wantSupply);
+	for (int i = 0; i < n; i++) {
+	    JavaScriptObject component = getAt(components, i);
+	    int start = app.elmList.size();
+	    addComponent(component, wantSupply);
+	    String prefix = getStr(component, "id", "") + ":" + getStr(component, "type", "") + ":";
+	    for (int j = start; j < app.elmList.size(); j++) {
+		CircuitElm element = app.elmList.get(j);
+		if (!(element instanceof WireElm))
+		    layoutSymbols.put(element, prefix + (j - start));
+	    }
+	}
+	for (CircuitElm symbol : app.elmList) {
+	    Point offset = layoutOffsets.get(layoutSymbols.get(symbol));
+	    if (offset != null && canMoveSymbol(symbol, offset.x, offset.y)) symbol.move(offset.x, offset.y);
+	}
 	for (String key : terminals.keySet()) {
 	    Term t = terminals.get(key);
 	    t.elm.setPoints();
-	}
-	for (int i = 0; i < commonFrom.size(); i++) {
-	    CircuitElm a = commonFrom.get(i), b = commonTo.get(i);
-	    a.setPoints();
-	    b.setPoints();
-	    Point pa = a.getPost(0), pb = b.getPost(0);
-	    if (pa == null || pb == null || (pa.x == pb.x && pa.y == pb.y))
-		continue;
-	    WireElm link = new WireElm(pa.x, pa.y, pb.x, pb.y, 0, new StringTokenizer(""));
-	    link.setPoints();
-	    addElm(link);
 	}
 	int nw = getLen(wires);
 	for (int i = 0; i < nw; i++) {
@@ -919,18 +927,17 @@ class EGTWorkbenchBridge {
             EGTZeitrelaisLink.clearDesignation(designation);
             addElm(timer); timers.put(id, timer);
             bind(id + ".A1", timer, 0); bind(id + ".A2", timer, 1); bump();
-            EGTZeitrelaisKontaktElm no = new EGTZeitrelaisKontaktElm(nextX(), nextY());
-            no.setEgtDesignation(designation); no.alignDelayMode(mode);
-            no.syncEndpoints(); addElm(no); bump();
-            EGTZeitrelaisKontaktElm nc = new EGTZeitrelaisKontaktElm(nextX(), nextY());
-            nc.setEgtDesignation(designation); nc.alignDelayMode(mode);
-            nc.flags |= EGTZeitrelaisKontaktElm.FLAG_NC;
-            nc.syncEndpoints(); addElm(nc); bump();
-            bind(id + ".15", no, 0);
-            bind(id + ".18", no, 1);
-            bind(id + ".16", nc, 1);
-            commonFrom.add(no);
-            commonTo.add(nc);
+            EGTZeitrelaisKontaktElm contact = new EGTZeitrelaisKontaktElm(nextX(), nextY());
+            contact.useChangeover();
+            contact.setEgtDesignation(designation);
+            contact.alignDelayMode(mode);
+            addElm(contact);
+            bind(id + ".15", contact, EGTZeitrelaisKontaktElm.COMMON);
+            bind(id + ".16", contact, EGTZeitrelaisKontaktElm.REST);
+            bind(id + ".18", contact, EGTZeitrelaisKontaktElm.WORK);
+            // Preserve the grid positions of subsequent symbols in saved layouts.
+            bump();
+            bump();
             return;
         }
         if ("relay".equals(type)) {
@@ -1328,15 +1335,198 @@ class EGTWorkbenchBridge {
 	    throw new RuntimeException("Post fehlt: " + a + " / " + b);
 	if (pa.x == pb.x && pa.y == pb.y)
 	    return;
-	WireElm w = new WireElm(pa.x, pa.y, pb.x, pb.y, 0, new StringTokenizer(""));
-	w.setPoints();
-	addElm(w);
-	wireElms.put(a + "|" + b, w);
+	String key = a + "|" + b;
+	RoutedWireElm wire = new RoutedWireElm(previewRoute(pa, pb));
+	ArrayList<Point> manual = manualRoutes.get(key);
+	if (manual != null && pa.equals(manual.get(0)) && pb.equals(manual.get(manual.size() - 1)))
+	    wire.setPoints(manual);
+	else
+	    routeAutomatically(wire);
+	addElm(wire);
+	wireElms.put(key, wire);
+    }
+
+    private static ArrayList<Point> previewRoute(Point a, Point b) {
+	ArrayList<Point> points = new ArrayList<>();
+	points.add(a);
+	if (a.x != b.x && a.y != b.y) points.add(new Point(a.x, b.y));
+	points.add(b);
+	return points;
+    }
+
+    private void routeAutomatically(RoutedWireElm wire) {
+	Point pa = wire.getPost(0), pb = wire.getPost(1);
+	int spacing = 8;
+	// The grid must never round an electrical endpoint away from its terminal.
+	if ((pa.x | pa.y | pb.x | pb.y) % spacing == 0) {
+	    WireRouter router = new WireRouter();
+	    router.initGrid(wire, spacing);
+	    ArrayList<Point> route = router.routeWire(pa.x, pa.y, pb.x, pb.y);
+	    if (route.size() >= 2 && pa.equals(route.get(0)) && pb.equals(route.get(route.size() - 1))) {
+		wire.setPoints(route);
+		return;
+	    }
+	}
+	ArrayList<Point> direct = new ArrayList<>();
+	direct.add(pa);
+	direct.add(pb);
+	wire.setPoints(direct);
     }
 
     private void addElm(CircuitElm elm) {
 	elm.setPoints();
 	app.elmList.addElement(elm);
+    }
+
+    private boolean canMoveSymbol(CircuitElm symbol, int dx, int dy) {
+	if (!symbol.allowMove(dx, dy)) return false;
+	for (int i = 0; i < symbol.getPostCount(); i++) {
+	    Point old = symbol.getPost(i);
+	    Point next = new Point(old.x + dx, old.y + dy, old.z);
+	    for (CircuitElm other : app.elmList) {
+		if (other == symbol) continue;
+		for (int j = 0; j < other.getPostCount(); j++) {
+		    Point post = other.getPost(j);
+		    if (next.equals(post) || (!(other instanceof WireElm) && old.equals(post))) return false;
+		}
+	    }
+	}
+	return true;
+    }
+
+    boolean canDragSymbol(CircuitElm element) {
+	return !supplyOn && !app.simIsRunning() && layoutSymbols.containsKey(element);
+    }
+
+    boolean canDragWire(CircuitElm element) {
+	return !supplyOn && !app.simIsRunning() && element instanceof RoutedWireElm && wireElms.containsValue(element);
+    }
+
+    void highlightWire(String from, String to) {
+	String a = normalizeTerm(from), b = normalizeTerm(to);
+	RoutedWireElm next = (RoutedWireElm) wireElms.get(a + "|" + b);
+	if (highlightedWire == next) return;
+	if (highlightedWire != null) highlightedWire.workshopHighlighted = false;
+	highlightedWire = next;
+	if (next != null) next.workshopHighlighted = true;
+	app.repaint();
+    }
+
+    boolean deleteHighlightedWire() {
+	if (!app.ui.workbenchLayoutUnlocked || !canDragWire(highlightedWire)) return false;
+	disconnectWire(highlightedWire);
+	return true;
+    }
+
+    boolean clearHighlightedWireSelection() {
+	if (highlightedWire == null) return false;
+	app.jsInterface.callWorkbenchSelect(null);
+	return true;
+    }
+
+    void selectWire(RoutedWireElm wire) {
+	for (String key : wireElms.keySet()) {
+	    if (wireElms.get(key) != wire) continue;
+	    app.jsInterface.callWorkbenchSelect(key);
+	    return;
+	}
+    }
+
+    RoutedWireElm wireAtTerminal(RoutedWireElm preferred, int x, int y) {
+	if (canDragWire(preferred) && terminalAt(preferred, x, y) >= 0) return preferred;
+	RoutedWireElm match = null;
+	for (WireElm wire : wireElms.values()) {
+	    if (!(wire instanceof RoutedWireElm) || terminalAt(wire, x, y) < 0) continue;
+	    if (match != null) return null;
+	    match = (RoutedWireElm) wire;
+	}
+	return match;
+    }
+
+    int terminalAt(WireElm wire, int x, int y) {
+	int first = Graphics.distanceSq(wire.x, wire.y, x, y);
+	int last = Graphics.distanceSq(wire.x2, wire.y2, x, y);
+	return Math.min(first, last) <= 49 ? (first <= last ? 0 : 1) : -1;
+    }
+
+    String terminalKeyAt(int x, int y) {
+	String nearest = null;
+	int radius = (int) Math.max(7, Math.min(20, 10 / app.transform[0]));
+	int distance = radius * radius + 1;
+	for (String key : terminals.keySet()) {
+	    Point p = terminalPoint(key);
+	    int candidate = Graphics.distanceSq(p.x, p.y, x, y);
+	    if (candidate < distance || (candidate == distance && nearest != null && key.compareTo(nearest) < 0)) {
+		nearest = key;
+		distance = candidate;
+	    }
+	}
+	return nearest;
+    }
+
+    Point terminalPoint(String key) {
+	Term term = terminals.get(key);
+	return term == null ? null : term.elm.getPost(term.post);
+    }
+
+    boolean canEditWiring() {
+	return !supplyOn && !app.simIsRunning();
+    }
+
+    void connectTerminals(String from, String to) {
+	if (canEditWiring() && !from.equals(to) && terminals.containsKey(from) && terminals.containsKey(to))
+	    app.jsInterface.callWorkbenchConnect(from, to);
+    }
+
+    void disconnectWire(RoutedWireElm wire) {
+	if (!canDragWire(wire)) return;
+	for (String key : wireElms.keySet()) {
+	    if (wireElms.get(key) != wire) continue;
+	    app.jsInterface.callWorkbenchDisconnect(key);
+	    return;
+	}
+    }
+
+    void finishWireDrag(RoutedWireElm wire) {
+	for (String key : wireElms.keySet()) {
+	    if (wireElms.get(key) == wire) manualRoutes.put(key, wire.routePoints);
+	}
+	app.ui.junctions.rebuild(app.elmList);
+	app.repaint();
+    }
+
+    boolean dragSymbol(CircuitElm symbol, int dx, int dy) {
+	if (!canDragSymbol(symbol) || (dx == 0 && dy == 0) || !canMoveSymbol(symbol, dx, dy)) return false;
+	ArrayList<Point> oldPosts = new ArrayList<>();
+	for (int i = 0; i < symbol.getPostCount(); i++) oldPosts.add(new Point(symbol.getPost(i)));
+	symbol.move(dx, dy);
+	for (CircuitElm element : app.elmList) {
+	    if (!(element instanceof WireElm)) continue;
+	    boolean first = oldPosts.contains(element.getPost(0));
+	    boolean last = oldPosts.contains(element.getPost(1));
+	    if (first) { element.x += dx; element.y += dy; }
+	    if (last) { element.x2 += dx; element.y2 += dy; }
+	    if (!(first || last)) continue;
+	    if (element instanceof RoutedWireElm) {
+		RoutedWireElm wire = (RoutedWireElm) element;
+		wire.setPoints(previewRoute(new Point(wire.x, wire.y), new Point(wire.x2, wire.y2)));
+		pendingRoutes.add(wire);
+	    } else element.setPoints();
+	}
+	String key = layoutSymbols.get(symbol);
+	Point previous = layoutOffsets.get(key);
+	layoutOffsets.put(key, previous == null ? new Point(dx, dy) : new Point(previous.x + dx, previous.y + dy));
+	return true;
+    }
+
+    void finishSymbolDrag() {
+	for (String key : wireElms.keySet()) {
+	    if (pendingRoutes.contains(wireElms.get(key))) manualRoutes.remove(key);
+	}
+	for (RoutedWireElm wire : pendingRoutes) routeAutomatically(wire);
+	pendingRoutes.clear();
+	app.needAnalyze();
+	app.repaint();
     }
 
     private void bind(String key, CircuitElm elm, int post) {

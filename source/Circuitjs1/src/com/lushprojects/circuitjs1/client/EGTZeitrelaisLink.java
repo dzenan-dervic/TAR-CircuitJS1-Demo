@@ -13,13 +13,11 @@ import java.util.Vector;
  * Ausschaltverzögert: Anzug sofort, nach Abfall warten.
  * Kombiniert: Anzug und Abfall getrennt verzögert.
  * Blinkend: solange erregt, Takt tEin / tAus (Fachkunde 2 Hz).
- * Wartezeit = Wanduhr, solange die Simulation läuft (Pause friert).
+ * Wartezeit folgt der Simulationszeit (F230).
  */
 class EGTZeitrelaisLink {
     static final double R_ON = 0.05;
     static final double R_OFF = 1e8;
-    /** Max. Wandzeit pro Solver-Aufruf (Tab im Hintergrund). */
-    static final double MAX_WALL_DT = 0.25;
     static final int MODE_ON = 0;
     static final int MODE_OFF = 1;
     static final int MODE_COMBINED = 2;
@@ -37,7 +35,7 @@ class EGTZeitrelaisLink {
 	double delay = 1;
 	double delayOff = DEF_BLINK;
 	double waitAccum;
-	long lastWallMs;
+	double lastSimTime = Double.NaN;
     }
 
     static final HashMap<String, State> states =
@@ -155,11 +153,11 @@ class EGTZeitrelaisLink {
     }
 
     /**
-     * Spule meldet Erregung. Zeitbasis: Wanduhr bei laufender Simulation.
+     * Spule meldet Erregung mit der aktuellen Simulationszeit.
      * timedOn nur hier (calculateCurrent), nicht in doStep.
      */
     static void updateFromCoil(String des, boolean poweredNow, int mode,
-			       double delayOn, double delayOff) {
+			       double delayOn, double delayOff, double simTime) {
 	State s = get(des);
 	if (delayOn < 0)
 	    delayOn = 0;
@@ -174,56 +172,32 @@ class EGTZeitrelaisLink {
 	s.mode = mode;
 	s.delay = delayOn;
 	s.delayOff = delayOff;
-	long now = System.currentTimeMillis();
-	boolean running = CircuitElm.app != null
-		&& CircuitElm.app.simIsRunning();
+	// Mehrere Solver-Aufrufe zum gleichen Zeitpunkt zählen nur einmal.
+	double dt = simTime >= s.lastSimTime ? simTime - s.lastSimTime : 0;
+	s.lastSimTime = simTime;
 	boolean became = s.powered != poweredNow;
-	if (modeChanged) {
+	if (modeChanged || became) {
 	    s.waitAccum = 0;
-	    s.lastWallMs = now;
-	    if (mode == MODE_OFF || mode == MODE_BLINK)
-		s.timedOn = poweredNow;
-	    else
-		s.timedOn = false;
+	    dt = 0;
 	}
-	if (became) {
-	    s.powered = poweredNow;
-	    s.waitAccum = 0;
-	    s.lastWallMs = now;
-	    if (mode == MODE_BLINK)
-		s.timedOn = poweredNow;
-	}
+	if (modeChanged)
+	    s.timedOn = (mode == MODE_OFF || mode == MODE_BLINK) && poweredNow;
+	s.powered = poweredNow;
 	if (mode == MODE_BLINK) {
-	    if (!s.powered) {
-		s.timedOn = false;
-		s.lastWallMs = now;
+	    if (!s.powered || became) {
+		s.timedOn = s.powered;
 		return;
 	    }
-	    if (running && s.lastWallMs != 0) {
-		double dt = (now - s.lastWallMs) / 1000.0;
-		if (dt < 0)
-		    dt = 0;
-		if (dt > MAX_WALL_DT)
-		    dt = MAX_WALL_DT;
-		s.waitAccum += dt;
-		double phase = s.timedOn ? s.delay : s.delayOff;
-		if (s.waitAccum >= phase) {
-		    s.waitAccum = 0;
-		    s.timedOn = !s.timedOn;
-		}
+	    s.waitAccum = (s.waitAccum + dt) % (s.delay + s.delayOff);
+	    double phase = s.timedOn ? s.delay : s.delayOff;
+	    if (s.waitAccum >= phase) {
+		s.waitAccum -= phase;
+		s.timedOn = !s.timedOn;
 	    }
-	    s.lastWallMs = now;
 	    return;
 	}
-	if (running && isWaitingState(s) && s.lastWallMs != 0) {
-	    double dt = (now - s.lastWallMs) / 1000.0;
-	    if (dt < 0)
-		dt = 0;
-	    if (dt > MAX_WALL_DT)
-		dt = MAX_WALL_DT;
+	if (isWaitingState(s))
 	    s.waitAccum += dt;
-	}
-	s.lastWallMs = now;
 	applyTimed(s);
     }
 
@@ -240,7 +214,7 @@ class EGTZeitrelaisLink {
 	s.powered = false;
 	s.timedOn = false;
 	s.waitAccum = 0;
-	s.lastWallMs = 0;
+	s.lastSimTime = Double.NaN;
     }
 
     static EGTZeitrelaisSpuleElm findCoil(String des) {

@@ -12,12 +12,14 @@ final class SchematicJunctions {
     private final Map<CircuitElm, List<Crossing>> gaps = new HashMap<>();
     private final HashSet<Point> junctions = new HashSet<>();
     private Point selected;
+    boolean showCrossingBridges = true;
 
     void rebuild(List<CircuitElm> elements) {
         gaps.clear();
         junctions.clear();
         Map<Point, Integer> branches = new HashMap<>();
         List<Segment> segments = new ArrayList<>();
+        List<Segment> leads = new ArrayList<>();
         for (CircuitElm element : elements) {
             HashSet<Point> seen = new HashSet<>();
             for (int i = 0; i < element.getPostCount(); i++) {
@@ -36,6 +38,9 @@ final class SchematicJunctions {
                     segments.add(new Segment(element, element.point1, element.point2));
                 else for (int i = 1; i < route.size(); i++)
                     segments.add(new Segment(element, route.get(i - 1), route.get(i)));
+            } else if (showCrossingBridges && element.getPostCount() == 2) {
+                addLead(leads, element, 0, element.point1, element.lead1);
+                addLead(leads, element, 1, element.point2, element.lead2);
             }
         }
         for (Map.Entry<Point, Integer> entry : branches.entrySet())
@@ -46,11 +51,30 @@ final class SchematicJunctions {
             for (int j = i + 1; j < segments.size(); j++) {
                 Segment second = segments.get(j);
                 if (first.owner == second.owner) continue;
-                Crossing cross = first.intersect(second);
-                if (cross != null && !junctions.contains(new Point((int) Math.round(cross.x), (int) Math.round(cross.y))))
-                    addGap(first.owner, cross);
+                Segment cut = first;
+                Segment over = second;
+                boolean bridge = showCrossingBridges && first.isOrthogonalTo(second);
+                if (bridge && second.a.y == second.b.y) {
+                    cut = second;
+                    over = first;
+                }
+                addCrossing(cut, over, bridge);
             }
+            for (Segment lead : leads)
+                if (first.isOrthogonalTo(lead)) addCrossing(first, lead, true);
         }
+    }
+
+    private static void addLead(List<Segment> leads, CircuitElm element, int index, Point post, Point tip) {
+        if (post != null && tip != null && post.equals(element.getPost(index))
+                && ((post.x == tip.x) != (post.y == tip.y)))
+            leads.add(new Segment(element, post, tip));
+    }
+
+    private void addCrossing(Segment cut, Segment over, boolean bridge) {
+        Crossing cross = cut.intersect(over, bridge);
+        if (cross != null && !junctions.contains(new Point((int) Math.round(cross.x), (int) Math.round(cross.y))))
+            addGap(cut.owner, cross);
     }
 
     private void addGap(CircuitElm wire, Crossing cross) {
@@ -81,6 +105,41 @@ final class SchematicJunctions {
         g.context.clip();
         element.draw(g);
         g.restore();
+        for (Crossing gap : list) {
+            if (!gap.bridge) continue;
+            g.save();
+            drawBridge(g, (WireElm) element, gap);
+            g.restore();
+        }
+    }
+
+    private static void drawBridge(Graphics g, WireElm wire, Crossing gap) {
+        double width = wire.getBusWidth() > 1 ? 5 : 3;
+        double start = gap.vertical ? Math.PI * 1.5 : Math.PI;
+        g.context.beginPath();
+        g.context.arc(gap.x, gap.y, GAP_RADIUS, start, start + Math.PI, false);
+        g.setLineWidth(width);
+        if (wire instanceof EGTLeitungElm && !wire.needsHighlight()) {
+            EGTLeitungElm conductor = (EGTLeitungElm) wire;
+            boolean pe = conductor.leiterArt == EGTLeitungElm.ROLE_PE;
+            Color color = EGTStyle.liveOrBase(pe ? EGTStyle.COL_PE_G : conductor.roleColor(), conductor.volts[0]);
+            if (color.getRed() + color.getGreen() + color.getBlue() < 80) {
+                g.setColor(EGTStyle.COL_OUTLINE);
+                g.setLineWidth(width + 1);
+                g.context.stroke();
+                g.setLineWidth(width);
+            }
+            g.setColor(color);
+            g.context.stroke();
+            if (pe && color != EGTStyle.COL_LIVE_PULSE) {
+                g.setColor(EGTStyle.COL_PE_Y);
+                g.setLineDash(7, 7);
+                g.context.stroke();
+            }
+        } else {
+            wire.setVoltageColor(g, wire.volts[0]);
+            g.context.stroke();
+        }
     }
 
     void selectNear(int x, int y, double radius) {
@@ -114,7 +173,11 @@ final class SchematicJunctions {
 
     private static final class Crossing {
         final double x, y;
-        Crossing(double x, double y) { this.x = x; this.y = y; }
+        final boolean bridge;
+        final boolean vertical;
+        Crossing(double x, double y, boolean bridge, boolean vertical) {
+            this.x = x; this.y = y; this.bridge = bridge; this.vertical = vertical;
+        }
     }
 
     private static final class Segment {
@@ -127,7 +190,11 @@ final class SchematicJunctions {
             this.b = b;
         }
 
-        Crossing intersect(Segment other) {
+        boolean isOrthogonalTo(Segment other) {
+            return (a.y == b.y && other.a.x == other.b.x) || (a.x == b.x && other.a.y == other.b.y);
+        }
+
+        Crossing intersect(Segment other, boolean bridge) {
             double dx = b.x - a.x, dy = b.y - a.y;
             double ox = other.b.x - other.a.x, oy = other.b.y - other.a.y;
             double determinant = dx * oy - dy * ox;
@@ -137,7 +204,7 @@ final class SchematicJunctions {
             double u = (sx * dy - sy * dx) / determinant;
             if (t <= 0 || t >= 1 || u <= 0 || u >= 1) return null;
             if (Math.min(t, 1 - t) * Math.hypot(dx, dy) <= GAP_RADIUS) return null;
-            return new Crossing(a.x + t * dx, a.y + t * dy);
+            return new Crossing(a.x + t * dx, a.y + t * dy, bridge, dx == 0);
         }
     }
 }

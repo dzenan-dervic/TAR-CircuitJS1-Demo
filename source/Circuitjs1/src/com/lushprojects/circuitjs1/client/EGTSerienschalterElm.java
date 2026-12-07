@@ -309,14 +309,14 @@ class EGTSerienschalterElm extends SwitchElm implements EGTDesignatable {
 	g.setLineWidth(1.0);
 
 	Point lPivot = new Point(lx, pivotY);
-	if (closed1) {
+	if (closed1 && Math.abs(current1) >= EGTStyle.I_DOT_MIN) {
 	    curcount1 = updateDotCount(current1, curcount1);
 	    EGTStyle.drawDotsAlong(this, g, curcount1, new Point[] {
 		posts[2], lPivot, new Point(p1x, pivotY),
 		new Point(p1x, contactTop), posts[0]
 	    });
 	}
-	if (closed2) {
+	if (closed2 && Math.abs(current2) >= EGTStyle.I_DOT_MIN) {
 	    curcount2 = updateDotCount(current2, curcount2);
 	    EGTStyle.drawDotsAlong(this, g, curcount2, new Point[] {
 		posts[2], lPivot, new Point(p2x, pivotY),
