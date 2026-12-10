@@ -125,15 +125,28 @@
     -moz-border-radius: 3px;
 }
 
+div:has(> #painel) {
+    container-type: inline-size;
+}
+
 .egtPrimaryControls {
     box-sizing: border-box;
     width: 100%;
+    max-width: 100cqw;
     margin: 5px 0 2px;
     table-layout: fixed;
 }
 
 .egtPrimaryControls td {
     padding: 0 4px;
+}
+
+.egtPrimaryControls td:first-child:not(:last-child) {
+    width: 35% !important;
+}
+
+.egtPrimaryControls td:last-child:not(:first-child) {
+    width: auto !important;
 }
 
 .egtPrimaryControls .topButton,
@@ -143,6 +156,7 @@
     min-height: 36px;
     margin: 0;
     padding: 6px 3px;
+    overflow-wrap: anywhere;
 }
 
 .topButton {
