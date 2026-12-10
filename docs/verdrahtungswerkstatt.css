@@ -1158,6 +1158,57 @@ button.parts-tab:focus-visible,button.inspector-tab:focus-visible {outline: 3px 
 @media (prefers-reduced-motion:reduce){.current-display,.current-display .current-speed,.current-speed-body{transition:none;transform:none}}
 @media (max-width:480px){.current-display.expanded .current-speed,.current-speed-body{width:180px}.current-speed-body{gap:6px;padding-inline:8px;height:44px}.view-controls .current-display #showCurrent{min-height:44px}.current-speed-body input{height:36px}.display-cluster{flex-wrap:wrap;max-width:calc(100vw - 28px)}}
 
+.workarea {container: montage / inline-size; grid-template-columns: minmax(0, 1fr)}
+
+@container montage (max-width: 860px) {
+  .board-bar {display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; padding: 6px 10px}
+  .board-bar .view-controls {display: contents}
+  .board-bar .board-title {grid-area: 1 / 1; flex-wrap: wrap; gap: 5px 8px}
+  .board-bar .control-cluster {grid-area: 1 / 2; justify-self: end; gap: 2px}
+  .board-bar .control-cluster .ui-btn {justify-content: center; min-width: 36px; padding-inline: 5px}
+  .board-bar .control-cluster #zoom {min-width: 58px; max-width: 68px}
+  .board-bar .display-cluster {grid-area: 2 / 1 / 3 / 3; min-width: 0; max-width: none; margin-right: 52px}
+  .board-bar .board-more {grid-area: 2 / 2; justify-self: end; align-self: start}
+  .board-bar .selection-actions {grid-column: 1 / -1}
+  .board-bar .current-display.expanded {flex: 0 1 auto; min-width: 0}
+  .board-bar .current-display.expanded .current-speed {flex: 1 1 210px; min-width: 0}
+  .board-bar .current-speed-body {width: 100%; gap: 6px; padding-inline: 8px}
+  .board-bar .current-speed-body input {min-width: 44px; width: 0}
+  .board-bar .current-speed-body output {min-width: 36px; text-align: right; white-space: nowrap}
+}
+
+@container montage (max-width: 620px) {
+  .board-bar .control-cluster .control-label {display: none}
+}
+
+@container montage (max-width: 510px) {
+  .board-bar .board-title {grid-column: 1 / -1}
+  .board-bar .control-cluster {grid-area: 2 / 1 / 3 / 3; justify-self: start; max-width: 100%; flex-wrap: wrap}
+  .board-bar .display-cluster {grid-row: 3; gap: 4px; flex-wrap: nowrap}
+  .board-bar .board-more {grid-row: 3}
+  .board-bar #showVoltage,.board-bar #showCurrent {padding-inline: 7px}
+  .board-bar .selection-drag-hint {display: none}
+}
+
+@container montage (max-width: 375px) {
+  .board-bar .current-speed-body > span {display: none}
+  .board-bar .display-cluster {flex-wrap: wrap}
+}
+
+@media (pointer: coarse) {
+  .board-bar .view-controls .ui-btn,.board-bar .current-display #showCurrent,.board-bar .control-cluster #zoom,.board-bar .board-more summary {min-height: 44px}
+  .board-bar .control-cluster .ui-btn,.board-bar .board-more summary {min-width: 44px}
+  .board-bar .current-speed-body {height: 44px}
+  .board-bar .current-speed-body input {height: 38px}
+  .toolbar .view-btn,.toolbar .work-mode button,.toolbar .simulation-controls .ui-btn {min-height: 44px}
+}
+
+@media (max-width: 1100px) {
+  .toolbar-fixed {flex-wrap: wrap; justify-content: flex-start; overflow: visible}
+  .toolbar-fixed .simulation-controls {margin-left: auto}
+  html.mode-aufbau .toolbar-fixed .simulation-controls .sim-state {display: none}
+}
+
 .app-menu > summary {
   border-color: var(--shell-line);
   background: #fff;
