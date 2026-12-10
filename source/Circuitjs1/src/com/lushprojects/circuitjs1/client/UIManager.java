@@ -377,6 +377,24 @@ public class UIManager {
 	    }
 	});
 	verticalPanel.add(panViewButton);
+	if (hasTouchInput()) {
+	    Button select = new Button(Locale.LS("Select / Cancel"));
+	    select.setStyleName("egtLayoutLockButton");
+	    select.addClickHandler(event -> selectCircuitTool());
+	    verticalPanel.add(select);
+	    if (!noEditing) {
+		Button wire = new Button(Locale.LS("Draw wire"));
+		wire.setStyleName("egtLayoutLockButton");
+		wire.addClickHandler(event -> {
+		    if (isReadOnly()) return;
+		    setMouseMode(MouseManager.MODE_ADD_ELM);
+		    mouseModeStr = "WireElm";
+		    updateToolbar();
+		    app.repaint();
+		});
+		verticalPanel.add(wire);
+	    }
+	}
 
 	trackpadButton = new Button(Locale.LS("Trackpad mode"));
 	trackpadButton.setStyleName("egtLayoutLockButton");
@@ -1118,7 +1136,9 @@ public class UIManager {
     }
 
     void updateToolbar() {
-	if (mouse.dragElm != null)
+	if (mouse.isTouchWirePending())
+	    toolbar.setModeLabel(Locale.LS("Tap the wire destination"));
+	else if (mouse.dragElm != null)
 	    toolbar.setModeLabel(Locale.LS("Drag Mouse"));
 	else {
 	    String mode = mouseModeStr;
@@ -1178,7 +1198,20 @@ public class UIManager {
 	subcircuitBar.setContextInfo(app.getEditingModelName());
     }
 
+    private static native boolean hasTouchInput() /*-{
+	return $wnd.navigator.maxTouchPoints > 0;
+    }-*/;
+
+    void selectCircuitTool() {
+	setMouseMode(MouseManager.MODE_SELECT);
+	mouse.tempMouseMode = MouseManager.MODE_SELECT;
+	mouseModeStr = "Select";
+	updateToolbar();
+	app.repaint();
+    }
+
     void setMouseMode(int mode) {
+	mouse.cancelPendingTouchWire();
     	mouse.mouseMode = mode;
 	if (panViewButton != null)
 	    panViewButton.getElement().setAttribute("aria-pressed", String.valueOf(mode == MouseManager.MODE_DRAG_ALL));

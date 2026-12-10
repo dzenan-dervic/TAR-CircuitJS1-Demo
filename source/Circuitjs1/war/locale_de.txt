@@ -1539,3 +1539,8 @@
 "wattmeter"="Wattmeter"
 "write"="Schreiben"
 "Ćuk Converter"="Ćuk-Wandler"
+
+
+"Select / Cancel"="Auswahl / Abbrechen"
+"Draw wire"="Leitung zeichnen"
+"Tap the wire destination"="Leitungsziel antippen"

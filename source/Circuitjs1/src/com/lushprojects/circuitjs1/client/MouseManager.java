@@ -87,8 +87,8 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     String workbenchPendingTerminal;
     Point workbenchStartPoint;
     public int dragGridX, dragGridY, dragScreenX, dragScreenY, initDragGridX, initDragGridY;
-    public long mouseDownTime;
     private boolean touchMouseDown;
+    private boolean touchWirePending;
     private int pressX, pressY;
     private boolean passedDragThreshold;
     public long zoomTime;
@@ -303,18 +303,21 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	    }
 	    if (pinching) return;
 	    var touch = e.touches[0];
-	    var doubleTap = !mm.@com.lushprojects.circuitjs1.client.MouseManager::workbenchPendingTerminal
+	    var pending = mm.@com.lushprojects.circuitjs1.client.MouseManager::touchWirePending;
+	    var context = mm.@com.lushprojects.circuitjs1.client.MouseManager::allowsTouchContext()();
+	    var doubleTap = context && !mm.@com.lushprojects.circuitjs1.client.MouseManager::workbenchPendingTerminal
 		&& lastTap && e.timeStamp - lastTap.time < 300
 		&& Math.hypot(touch.clientX - lastTap.x, touch.clientY - lastTap.y) < 20;
-	    single = {x: touch.clientX, y: touch.clientY, moved: false};
+	    single = {x: touch.clientX, y: touch.clientY, moved: false, context: context, pending: pending};
 	    if (doubleTap) {
 		dispatch("dblclick", single.x, single.y);
 		lastTap = null;
 		single = null;
 		return;
 	    }
-	    dispatch("mousedown", single.x, single.y);
-	    timer = setTimeout($entry(function () {
+	    if (!pending) dispatch("mousedown", single.x, single.y);
+	    if (context) timer = setTimeout($entry(function () {
+		lastTap = null;
 		mm.@com.lushprojects.circuitjs1.client.MouseManager::longPress()();
 	    }), 500);
 	}), {passive: false});
@@ -329,6 +332,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	    if (!single || !e.touches.length) return;
 	    var touch = e.touches[0];
 	    single.moved = single.moved || Math.hypot(touch.clientX - single.x, touch.clientY - single.y) > 5;
+	    if (!single.moved && !single.pending) return;
 	    dispatch("mousemove", touch.clientX, touch.clientY);
 	}), {passive: false});
 
@@ -344,8 +348,17 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	    }
 	    if (!single || !e.changedTouches.length) return;
 	    var touch = e.changedTouches[0];
+	    if (!single.moved && !single.pending &&
+		mm.@com.lushprojects.circuitjs1.client.MouseManager::beginTouchWire()()) {
+		single = lastTap = null;
+		return;
+	    }
+	    if (!single.moved && !single.pending)
+		mm.@com.lushprojects.circuitjs1.client.MouseManager::prepareTouchPlacement()();
+	    if ((single.moved || single.pending) && mm.@com.lushprojects.circuitjs1.client.MouseManager::dragElm)
+		dispatch("mousemove", touch.clientX, touch.clientY);
 	    dispatch("mouseup", touch.clientX, touch.clientY);
-	    lastTap = single.moved ? null : {x: touch.clientX, y: touch.clientY, time: e.timeStamp};
+	    lastTap = single.moved || !single.context ? null : {x: touch.clientX, y: touch.clientY, time: e.timeStamp};
 	    single = null;
 	}), {passive: false});
 
@@ -360,6 +373,57 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     private static native boolean isTouchMouseEvent(NativeEvent event) /*-{
 	return event.detail === -1;
     }-*/;
+
+    boolean allowsTouchContext() {
+	return mouseMode == MODE_SELECT && !touchWirePending;
+    }
+
+    boolean beginTouchWire() {
+	if (!(dragElm instanceof WireElm)) return false;
+	touchWirePending = true;
+	sim.updateToolbar();
+	return true;
+    }
+
+    void prepareTouchPlacement() {
+	if (dragElm == null || !dragElm.creationFailed()) return;
+	int size = 4 * sim.gridSize;
+	dragElm.drag(dragElm.x + size, dragElm.y + (dragElm instanceof ChipElm ? size : 0));
+    }
+
+    void cancelPendingTouchWire() {
+	if (touchWirePending) cancelTouchGesture();
+    }
+
+    boolean isTouchWirePending() {
+	return touchWirePending;
+    }
+
+    private void snapDrawingWire(WireElm wire, int handle, int x, int y) {
+	if (!touchMouseDown) {
+	    EGTFupOperandElm.snapWireEndpoint(wire, handle, x, y, ui.elmList);
+	    return;
+	}
+	double radius = Math.min(48, 16 / sim.transform[0]);
+	double closest = radius * radius;
+	Point target = null;
+	for (CircuitElm element : ui.elmList) {
+	    for (int i = 0; i < element.getPostCount(); i++) {
+		Point post = element.getPost(i);
+		if (post == null || element.getPostWidth(i) != 1) continue;
+		double dx = post.x - x, dy = post.y - y;
+		double distance = dx * dx + dy * dy;
+		if (distance >= closest) continue;
+		closest = distance;
+		target = post;
+	    }
+	}
+	if (target != null) {
+	    int wireHandle = handle == 1 && wire instanceof EGTLeitungElm ? wire.getPostCount() - 1 : handle;
+	    wire.movePoint(wireHandle, target.x - (handle == 0 ? wire.x : wire.x2),
+		    target.y - (handle == 0 ? wire.y : wire.y2));
+	}
+    }
 
     void longPress() {
 	if (workbenchWireStart != null || isWorkbenchDragging() || tempMouseMode == MODE_DRAG_ALL) return;
@@ -384,6 +448,8 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     }
 
     void cancelTouchGesture() {
+	boolean hadPendingWire = touchWirePending;
+	touchWirePending = false;
 	cancelWorkbenchConnection();
 	finishWorkbenchDrag();
 	if (heldSwitchElm != null) {
@@ -405,6 +471,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	draggingPost = -1;
 	tempMouseMode = mouseMode;
 	mouseDragging = dragging = false;
+	if (hadPendingWire) sim.updateToolbar();
 	sim.repaint();
     }
 
@@ -481,7 +548,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
         if (dragElm != null) {
             dragElm.drag(gx, gy);
             if (dragElm instanceof WireElm)
-                EGTFupOperandElm.snapWireEndpoint((WireElm) dragElm, 1, gx, gy, ui.elmList);
+                snapDrawingWire((WireElm) dragElm, 1, gx, gy);
         }
     	boolean success = true;
     	switch (tempMouseMode) {
@@ -506,11 +573,6 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     		if (mouseElm == null)
     		    selectArea(gx, gy, e.isShiftKeyDown());
     		else if (!ui.isReadOnly()) {
-    		    // wait short delay before dragging.  This is to fix problem where switches were accidentally getting
-    		    // dragged when tapped on mobile devices
-		    if (touchMouseDown && System.currentTimeMillis()-mouseDownTime < 150)
-    			return;
-
     		    if (mouseElm instanceof RoutedWireElm) {
     			tempMouseMode = MODE_DRAG_REROUTE;
     			((RoutedWireElm) mouseElm).rerouteVia(snapGrid(gx), snapGrid(gy));
@@ -904,7 +966,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     	mouseCursorY=e.getY();
 	if (!touchMouseDown && !hasPressedButton(e.getNativeEvent())) cancelMouseDrag();
     	if (mouseDragging) {
-	    if (!touchMouseDown && tempMouseMode == MODE_SELECT && !passedDragThreshold) {
+	    if (tempMouseMode == MODE_SELECT && !passedDragThreshold) {
 		if (Math.hypot(e.getX() - pressX, e.getY() - pressY) < 5) return;
 		passedDragThreshold = true;
 	    }
@@ -1326,8 +1388,8 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	sim.stopElm = null; // if stopped, allow user to select other elements to fix circuit
     	menuX = menuClientX = e.getX();
     	menuY = menuClientY = e.getY();
-    	mouseDownTime = System.currentTimeMillis();
 	touchMouseDown = isTouchMouseEvent(e.getNativeEvent());
+	if (!touchMouseDown) cancelPendingTouchWire();
 	pressX = e.getX();
 	pressY = e.getY();
 	passedDragThreshold = false;
@@ -1448,7 +1510,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	int gy = inverseTransformY(e.getY());
 	if (tempMouseMode == MODE_SELECT)
 	    ui.junctions.selectNear(gx, gy, 9 / sim.transform[0]);
-	if (doSwitch(gx, gy)) {
+	if ((!touchMouseDown || tempMouseMode != MODE_ADD_ELM) && doSwitch(gx, gy)) {
 	    // do this BEFORE we change the mouse mode to MODE_DRAG_POST!  Or else logic inputs
 	    // will add dots to the whole circuit when we click on them!
             didSwitch = true;
@@ -1511,7 +1573,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	try {
 	    dragElm = sim.constructElement(ui.mouseModeStr, x0, y0);
             if (dragElm instanceof WireElm) {
-                EGTFupOperandElm.snapWireEndpoint((WireElm) dragElm, 0, gx, gy, ui.elmList);
+                snapDrawingWire((WireElm) dragElm, 0, gx, gy);
                 dragElm.x2 = dragElm.x;
                 dragElm.y2 = dragElm.y;
                 dragElm.setPoints();
@@ -1612,14 +1674,16 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     		circuitChanged = true;
     	}
     	if (dragElm != null) {
+		touchWirePending = false;
     		// if the element is zero size then don't create it
     		// IES - and disable any previous selection
-    	    	if (dragElm.creationFailed()) {
+	    if (dragElm.creationFailed() || (touchMouseDown && !sim.circuitArea.contains(e.getX(), e.getY()))) {
     			dragElm.delete();
     			if (mouseMode == MODE_SELECT || mouseMode == MODE_DRAG_SELECTED)
     				clearSelection();
-			ui.toolbar.setModeLabel(Locale.LS("Press and hold mouse to create circuit element"));
 			dragElm = null;
+			if (touchMouseDown) sim.updateToolbar();
+			else ui.toolbar.setModeLabel(Locale.LS("Press and hold mouse to create circuit element"));
     		}
     		else {
     			// auto-split wires at the new element's endpoints before adding it
@@ -1633,7 +1697,8 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     			sim.undoManager.writeRecoveryToStorage();
     			sim.unsavedChanges = true;
 			dragElm = null;
-			sim.updateToolbar();
+			if (touchMouseDown) ui.selectCircuitTool();
+			else sim.updateToolbar();
     		}
     	}
     	if (circuitChanged) {
