@@ -385,10 +385,11 @@ public class UIManager {
 	    if (!noEditing) {
 		Button wire = new Button(Locale.LS("Draw wire"));
 		wire.setStyleName("egtLayoutLockButton");
+		wire.setTitle(Locale.LS("Add Routed Wire"));
 		wire.addClickHandler(event -> {
 		    if (isReadOnly()) return;
 		    setMouseMode(MouseManager.MODE_ADD_ELM);
-		    mouseModeStr = "WireElm";
+		    mouseModeStr = "RoutedWireElm";
 		    updateToolbar();
 		    app.repaint();
 		});

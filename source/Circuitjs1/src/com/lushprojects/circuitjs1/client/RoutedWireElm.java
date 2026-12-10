@@ -107,6 +107,18 @@ import com.google.gwt.xml.client.Element;
 		routePoints.add(point2);
 		return;
 	    }
+	    Point first = routePoints.get(0);
+	    if (!point1.equals(first)) {
+		if (point1.x != first.x && point1.y != first.y)
+		    routePoints.add(0, new Point(point1.x, first.y));
+		routePoints.add(0, point1);
+	    }
+	    Point last = routePoints.get(routePoints.size() - 1);
+	    if (!point2.equals(last)) {
+		if (point2.x != last.x && point2.y != last.y)
+		    routePoints.add(new Point(point2.x, last.y));
+		routePoints.add(point2);
+	    }
 	    sim.console("route success");
 	}
 
