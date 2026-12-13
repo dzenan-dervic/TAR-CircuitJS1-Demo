@@ -896,11 +896,11 @@
           <div class="tor-motion" id="torMotion" hidden><span id="torMotionArrow" aria-hidden="true">↑</span><strong id="torMotionText">Öffnet</strong></div>
 
           <div class="ls s1" id="lsS1">
-            <span class="ls-label"><span class="ls-led"></span> <span id="deviceFnS1">S1 → I4 oben</span></span>
+            <span class="ls-label"><span class="ls-led"></span> <span id="deviceFnS1">-B3 → I4 oben</span></span>
             <span class="ls-body"></span>
           </div>
           <div class="ls s2" id="lsS2">
-            <span class="ls-label"><span class="ls-led"></span> <span id="deviceFnS2">S2 → I5 unten</span></span>
+            <span class="ls-label"><span class="ls-led"></span> <span id="deviceFnS2">-B4 → I5 unten</span></span>
             <span class="ls-body"></span>
           </div>
 
@@ -910,7 +910,7 @@
             </div>
           </div>
           <div class="pe-wrap">
-            <div class="pe-tag" id="deviceFnB1">B1 → I6 Lichtschranke</div>
+            <div class="pe-tag" id="deviceFnB1">-B1 → I6 Lichtschranke</div>
             <div class="pe" id="pe">
               <div class="pe-head tx"><i></i></div>
               <div class="pe-beam"></div>
@@ -922,8 +922,8 @@
           <div class="ampel-cap">Ampel</div>
           <div class="alarm" id="alarm">
             <div class="p4" title="P4 Störleuchte rot"></div>
-            <div class="hupe" title="Hupe H1"></div>
-            <small>P4 rot<br />H1 Hupe</small>
+            <div class="hupe" title="Hupe -P7"></div>
+            <small>P4 rot<br />-P7 Hupe</small>
           </div>
           <div class="floor">BODENNIVEAU</div>
         </div>
@@ -997,9 +997,9 @@
               <div class="io-row io-input"><b>I1</b><span class="fn" id="inputFn1">Taster AUF</span><span class="dot" id="ledI1"></span></div>
               <div class="io-row io-input"><b>I2</b><span class="fn" id="inputFn2">Taster ZU</span><span class="dot" id="ledI2"></span></div>
               <div class="io-row io-input"><b>I3</b><span class="fn" id="stopLabel">STOP · Öffner</span><span class="dot" id="ledI3"></span></div>
-              <div class="io-row io-input"><b>I4</b><span class="fn" id="inputFn4">S1 oben</span><span class="dot" id="ledI4"></span></div>
-              <div class="io-row io-input"><b>I5</b><span class="fn" id="inputFn5">S2 unten</span><span class="dot" id="ledI5"></span></div>
-              <div class="io-row io-input"><b>I6</b><span class="fn" id="inputFn6">B1 Lichtschranke</span><span class="dot" id="ledI6"></span></div>
+              <div class="io-row io-input"><b>I4</b><span class="fn" id="inputFn4">-B3 oben</span><span class="dot" id="ledI4"></span></div>
+              <div class="io-row io-input"><b>I5</b><span class="fn" id="inputFn5">-B4 unten</span><span class="dot" id="ledI5"></span></div>
+              <div class="io-row io-input"><b>I6</b><span class="fn" id="inputFn6">-B1 Lichtschranke</span><span class="dot" id="ledI6"></span></div>
               <div class="io-row io-input"><b>I7</b><span class="fn" id="inputFn7">Sicherheitsleiste</span><span class="dot" id="ledI7"></span></div>
               <div class="io-row io-input"><b>I8</b><span class="fn" id="inputFn8">Not-Aus</span><span class="dot" id="ledI8"></span></div>
             </div>
@@ -1008,7 +1008,7 @@
               <div class="io-row q io-output"><b>Q1</b><span class="fn" id="outputFn1">Motor AUF</span><span class="dot" id="ledQ1"></span></div>
               <div class="io-row q io-output"><b>Q2</b><span class="fn" id="outputFn2">Motor ZU</span><span class="dot" id="ledQ2"></span></div>
               <div class="io-row q io-output"><b>Q3</b><span class="fn" id="outputFn3">Ampel gelb (Fahrt)</span><span class="dot" id="ledQ3"></span></div>
-              <div class="io-row q io-output"><b>Q4</b><span class="fn" id="outputFn4">Hupe H1 + P4 Störung</span><span class="dot" id="ledQ4"></span></div>
+              <div class="io-row q io-output"><b>Q4</b><span class="fn" id="outputFn4">Hupe -P7 + P4 Störung</span><span class="dot" id="ledQ4"></span></div>
               <div class="k">Ausgänge <em>8/8 — zusätzlich</em></div>
               <div class="io-row q io-output"><b>Q5</b><span class="fn" id="outputFn5">Ampel rot</span><span class="dot" id="ledQ5"></span></div>
               <div class="io-row q io-output"><b>Q6</b><span class="fn" id="outputFn6">Ampel grün</span><span class="dot" id="ledQ6"></span></div>
@@ -1053,7 +1053,7 @@
     document.getElementById("fupHelp").showModal();
   });
 </script>
-<script src="egt-hmi-tor-real.js?v=20261111render1"></script>
+<script src="egt-hmi-tor-real.js?v=20261213-tor-symbols"></script>
 <script>
 (function () {
   var real = new TorController(), realMode = true, edgePressed = false;
@@ -1187,15 +1187,15 @@
     if (ioHeading.textContent !== heading) ioHeading.textContent = heading;
     if (ioLegend.textContent !== legend) ioLegend.textContent = legend;
     if (!physicalOn()) {
-      ["Taster AUF","Taster ZU","Taster STOP","S1 oben","S2 unten","B1 Lichtschranke","Sicherheitsleiste","Not-Aus"].forEach(function (name, index) {
+      ["Taster AUF","Taster ZU","Taster STOP","-B3 oben","-B4 unten","-B1 Lichtschranke","Sicherheitsleiste","Not-Aus"].forEach(function (name, index) {
         var input = document.getElementById(index === 2 ? "stopLabel" : "inputFn" + (index + 1));
         input.textContent = name; input.title = name;
       });
-      ["Motor AUF","Motor ZU","Ampel gelb (Fahrt)","Hupe H1 + P4 Störung","Ampel rot","Ampel grün","P1 gelb","P2 gelb"].forEach(function (name, index) {
+      ["Motor AUF","Motor ZU","Ampel gelb (Fahrt)","Hupe -P7 + P4 Störung","Ampel rot","Ampel grün","P1 gelb","P2 gelb"].forEach(function (name, index) {
         var output = document.getElementById("outputFn"+(index+1));
         output.textContent=name; output.title=name;
       });
-      [["S4","Taster AUF · I1"],["S5","Taster ZU · I2"],["S6","Taster STOP · I3"],["S0","NOT-HALT · I8 · Öffner"],["S1","S1 → I4 oben"],["S2","S2 → I5 unten"],["B1","B1 → I6 Lichtschranke"],["B2","B2 · I7 Sicherheitsleiste"]].forEach(function (item) {
+      [["S4","Taster AUF · I1"],["S5","Taster ZU · I2"],["S6","Taster STOP · I3"],["S0","NOT-HALT · I8 · Öffner"],["S1","-B3 → I4 oben"],["S2","-B4 → I5 unten"],["B1","-B1 → I6 Lichtschranke"],["B2","B2 · I7 Sicherheitsleiste"]].forEach(function (item) {
         document.getElementById("deviceFn"+item[0]).textContent=item[1];
       });
     }
@@ -1324,7 +1324,7 @@
       msg.textContent = "Sicherheitsleiste";
     } else if (obstacle && !s2) {
       msg.className = "v state-zu";
-      msg.textContent = "B1 unterbrochen";
+      msg.textContent = "-B1 unterbrochen";
     } else {
       msg.className = "v state-ok";
       msg.textContent = "Betriebsbereit";

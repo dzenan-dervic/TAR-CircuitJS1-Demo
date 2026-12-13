@@ -45,13 +45,13 @@
       }
       for(let i=1;i<=8;i++) {
         const names=this.wiring.inputDevices&&this.wiring.inputDevices[i-1];
-        const label=!p.present?'SPS A1 fehlt':!names?'Zuordnung wird ermittelt':names.length?names.join('\n'):'Nicht zugeordnet';
+        const label=!p.present?'SPS -K1 fehlt':!names?'Zuordnung wird ermittelt':names.length?names.join('\n'):'Nicht zugeordnet';
         const inputId=i===3?'stopLabel':'inputFn'+i;set(inputId,label);prop(get(inputId),'title',label.replace(/\n/g, ', '));
         const loads=this.wiring.outputDevices&&this.wiring.outputDevices[i-1];
-        const outputLabel=!p.present?'SPS A1 fehlt':i>p.outputCount?'Nicht vorhanden (8/4)':!loads?'Zuordnung wird ermittelt':loads.length?loads.join('\n'):'Nicht zugeordnet';
+        const outputLabel=!p.present?'SPS -K1 fehlt':i>p.outputCount?'Nicht vorhanden (8/4)':!loads?'Zuordnung wird ermittelt':loads.length?loads.join('\n'):'Nicht zugeordnet';
         set('outputFn'+i,outputLabel);prop(get('outputFn'+i),'title',outputLabel.replace(/\n/g, ', '));
       }
-      for(const [id,name] of [['S4','Taster AUF'],['S5','Taster ZU'],['S6','Taster STOP'],['S0','NOT-HALT · Öffner'],['S1','S1 oben'],['S2','S2 unten'],['B1','B1 Lichtschranke'],['B2','B2 Sicherheitsleiste']]) {
+      for(const [id,name] of [['S4','Taster AUF'],['S5','Taster ZU'],['S6','Taster STOP'],['S0','NOT-HALT · Öffner'],['S1','-B3 oben'],['S2','-B4 unten'],['B1','-B1 Lichtschranke'],['B2','B2 Sicherheitsleiste']]) {
         const channels=[];
         (this.wiring.inputDevices||[]).forEach((names,index)=>{if(names.some(label=>label.startsWith(id+' ')))channels.push('I'+(index+1));});
         set('deviceFn'+id,name+(channels.length?' · '+channels.join(', '):''));
@@ -89,7 +89,7 @@
       const traffic=get('ampel');prop(traffic,'className','ampel');
       ['P5','P3','P6'].forEach((id,i)=>traffic.children[i].classList.toggle('lit',!!this.device('lamp:'+id).on));
       const alarm=get('alarm');prop(alarm,'className','alarm');alarm.querySelector('.p4').classList.toggle('lit',!!this.device('lamp:P4').on);alarm.querySelector('.hupe').classList.toggle('lit',!!this.device('horn:H1').on);
-      let msg=!this.api?'Warte auf Tor-Schnittstelle':!p.present?'SPS A1 fehlt':!p.supplied?'SPS spannungslos':!p.run?'SPS STOP':f.tripped?'Motorschutz F1 ausgelöst':stopped?'Not-Aus':outputs[0]&&!this.device('coil:Q1').energized?'A1.Q1 EIN · Q1 abgefallen':outputs[1]&&!this.device('coil:Q2').energized?'A1.Q2 EIN · Q2 abgefallen':(this.device('coil:Q1').energized||this.device('coil:Q2').energized)&&!motor?'Schütz angezogen · Motor steht':'Elektrische Simulation';
+      let msg=!this.api?'Warte auf Tor-Schnittstelle':!p.present?'SPS -K1 fehlt':!p.supplied?'SPS spannungslos':!p.run?'SPS STOP':f.tripped?'Motorschutz F1 ausgelöst':stopped?'Not-Aus':outputs[0]&&!this.device('coil:Q1').energized?'-K1.Q1 EIN · Q1 abgefallen':outputs[1]&&!this.device('coil:Q2').energized?'-K1.Q2 EIN · Q2 abgefallen':(this.device('coil:Q1').energized||this.device('coil:Q2').energized)&&!motor?'Schütz angezogen · Motor steht':'Elektrische Simulation';
       set('sysMsg',msg);
       prop(get('sysMsg'),'className','v'+(f.tripped||stopped?' state-fault':''));
       const errors=this.snapshot?this.snapshot.errors:[];prop(get('torErrors'),'hidden',!errors.length);set('torErrors',errors.join(' · '));

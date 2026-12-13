@@ -21,6 +21,7 @@ class EGTPumpBridge {
 
     EGTPumpBridge(CirSim app) { this.app = app; }
     String[] expectedIds() { return EXPECTED; }
+    String deviceId(String id) { return id; }
 
     String kind(CircuitElm ce) {
         if (ce instanceof EGTMiniSpsElm) return "sps";
@@ -43,7 +44,7 @@ class EGTPumpBridge {
         for (CircuitElm ce : app.elmList) {
             String type = kind(ce);
             if (type == null || !(ce instanceof EGTDesignatable)) continue;
-            String id = type + ":" + ((EGTDesignatable) ce).egtDesignation().trim();
+            String id = deviceId(type + ":" + ((EGTDesignatable) ce).egtDesignation().trim());
             if (devices.containsKey(id)) devices.put(id, null);
             else devices.put(id, ce);
         }
@@ -159,7 +160,7 @@ class EGTPumpBridge {
     }
 
     boolean setDeviceAction(String id, String action) {
-        enabled = true; rebind(); CircuitElm ce = devices.get(id);
+        enabled = true; rebind(); CircuitElm ce = devices.get(deviceId(id));
         if (ce == null) return false;
         if (ce instanceof EGTNotAusElm) {
             if (!"press".equals(action) && !"release".equals(action)) return false;

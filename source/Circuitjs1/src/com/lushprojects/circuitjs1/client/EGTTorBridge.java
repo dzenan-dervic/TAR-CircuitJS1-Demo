@@ -10,6 +10,18 @@ class EGTTorBridge extends EGTPumpBridge {
         "lamp:P1","lamp:P2","lamp:P3","lamp:P4","lamp:P5","lamp:P6","horn:H1"};
     EGTTorBridge(CirSim app) { super(app); }
     String[] expectedIds() { return IDS; }
+    @Override
+    String deviceId(String id) {
+        // Keep the published Tor API keys when plans use the new product labels.
+        switch (id) {
+        case "sps:-K1": case "sps:K1": return "sps:A1";
+        case "sensor:-B3": case "sensor:B3": return "sensor:S1";
+        case "sensor:-B4": case "sensor:B4": return "sensor:S2";
+        case "sensor:-B1": return "sensor:B1";
+        case "horn:-P7": case "horn:P7": return "horn:H1";
+        default: return id;
+        }
+    }
     String readSnapshot() {
         JSONObject result=JSONParser.parseStrict(super.readSnapshot()).isObject();
         JSONObject all=result.get("devices").isObject();
