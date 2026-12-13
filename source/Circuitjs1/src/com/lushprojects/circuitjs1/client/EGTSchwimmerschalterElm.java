@@ -87,24 +87,34 @@ class EGTSchwimmerschalterElm extends EGTUeberlastKontaktElm {
     void drawChip(Graphics g) {
         int[] b = new int[4];
         boxBounds(b);
-        int cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
-        int a = b[1] + 14, z = b[3] - 14;
+        int cx = (b[0] + b[2]) / 2;
+        int top = b[1] + 14, bottom = b[3] - 14;
+        boolean normallyClosed = isNC(), closed = contactClosed();
+        int tipX = normallyClosed ? EGTStyle.ncTipX(cx, top, bottom, closed) : closed ? cx : cx - 14;
+        int tipY = normallyClosed ? EGTStyle.ncTipY(top, bottom, closed) : closed ? top : top + 3;
+        int floatX = cx - 31, floatY = (top + bottom) / 2;
         Color stroke = needsHighlight() ? selectColor : lightGrayColor;
         g.save();
         g.setColor(stroke);
         g.setLineWidth(2.5);
-        g.drawLine(pins[0].post.x, pins[0].post.y, cx, a);
-        g.drawLine(cx, z, pins[1].post.x, pins[1].post.y);
-        if (isNC()) EGTStyle.drawNcContact(g, cx, a, z, contactClosed(), stroke);
-        else EGTStyle.drawNoContact(g, cx, a, z, contactClosed(), stroke);
-        int fx = b[0] - 18, fy = cy + (actuated ? -8 : 8);
-        g.setLineDash(3, 3);
-        g.drawLine(fx + 10, fy, cx - 3, cy);
-        g.setLineDash(0, 0);
+        g.drawLine(pins[0].post.x, pins[0].post.y, cx, top);
+        g.drawLine(cx, bottom, pins[1].post.x, pins[1].post.y);
+        if (normallyClosed) g.drawLine(cx, top, cx + EGTStyle.ncHook(bottom - top), top);
+        if (!normallyClosed && !closed) g.setColor(EGTStyle.COL_CONTACT_OPEN);
+        g.drawLine(cx, bottom, tipX, tipY);
+        g.setColor(stroke);
+        g.setLineWidth(1.5);
         g.context.beginPath();
-        g.context.arc(fx, fy, 8, 0, 2 * Math.PI);
+        g.context.moveTo(floatX, floatY - 8);
+        g.context.quadraticCurveTo(floatX + 8, floatY, floatX, floatY + 8);
+        g.context.quadraticCurveTo(floatX - 8, floatY, floatX, floatY - 8);
+        g.context.closePath();
         g.context.stroke();
-        g.drawLine(fx - 13, cy + 12, fx + 13, cy + 12);
+        for (int offset = -2; offset <= 2; offset += 4) {
+            int y = floatY + offset;
+            int bladeX = cx + (tipX - cx) * (bottom - y) / (bottom - tipY);
+            g.drawLine(floatX + 4, y, bladeX, y);
+        }
         EGTStyle.drawPinLabelBeside(g, this, pins[0].post.x, pins[0].post.y,
             isNC() ? "11" : "13", whiteColor);
         EGTStyle.drawPinLabelBeside(g, this, pins[1].post.x, pins[1].post.y,
@@ -112,7 +122,7 @@ class EGTSchwimmerschalterElm extends EGTUeberlastKontaktElm {
         int[] ab = EGTStyle.drawHousingAnno(g, this, b[0], b[1], b[2], b[3], whiteColor,
             designation, "Schwimmer", (handTest ? "Handtest · " : "")
             + (contactClosed() ? "geschlossen" : "offen"));
-        adjustBbox(Math.min(fx - 15, ab[0]), ab[1], ab[2], ab[3]);
+        adjustBbox(Math.min(floatX - 5, ab[0]), ab[1], ab[2], ab[3]);
         drawPosts(g);
         g.restore();
     }
