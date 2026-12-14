@@ -27,11 +27,9 @@ import com.google.gwt.http.client.URL;
 import com.google.gwt.storage.client.Storage;
 import com.google.gwt.user.client.ui.Anchor;
 import com.google.gwt.user.client.ui.Button;
-import com.google.gwt.user.client.ui.CellPanel;
 import com.google.gwt.user.client.ui.DockLayoutPanel;
 import com.google.gwt.user.client.ui.Frame;
 import com.google.gwt.user.client.ui.FlowPanel;
-import com.google.gwt.user.client.ui.HorizontalPanel;
 import com.google.gwt.user.client.ui.Label;
 import com.google.gwt.user.client.ui.MenuBar;
 import com.google.gwt.user.client.ui.PopupPanel;
@@ -86,7 +84,7 @@ public class UIManager {
 
     DockLayoutPanel layoutPanel;
     VerticalPanel verticalPanel;
-    CellPanel buttonPanel;
+
     Button layoutLockButton;
     Button panViewButton;
     Button trackpadButton;
@@ -226,7 +224,6 @@ public class UIManager {
 	topPanelCheckboxLabel.setAttribute("for", "toptrigger");
 
 	// make buttons side by side if there's room
-	buttonPanel=(VERTICALPANELWIDTH >= 166) ? new HorizontalPanel() : new VerticalPanel();
 
 	menus.pasteItem.setEnabled(false);
 
@@ -342,24 +339,25 @@ public class UIManager {
         FlowPanel toolsHeader = new FlowPanel();
         toolsHeader.setStyleName("circuitToolsHeader");
         verticalPanel.add(toolsHeader);
+        FlowPanel buttonPanel = new FlowPanel();
+        buttonPanel.setStyleName("egtPrimaryControls");
         toolsHeader.add(buttonPanel);
-	buttonPanel.setWidth("100%");
-	buttonPanel.setStyleName("egtPrimaryControls");
-	buttonPanel.add(resetButton = new Button(Locale.LS("Reset")));
-	resetButton.addClickHandler(new ClickHandler() {
-	    public void onClick(ClickEvent event) {
-		resetAction();
-	    }
-	});
-	resetButton.setStylePrimaryName("topButton");
-	buttonPanel.add(runStopButton = new Button(Locale.LSHTML("<Strong>RUN</Strong>&nbsp;/&nbsp;Stop")));
-	runStopButton.addClickHandler(new ClickHandler() {
-	    public void onClick(ClickEvent event) {
-		setSimRunning(!simIsRunning());
-	    }
-	});
-	buttonPanel.setCellWidth(resetButton, "50%");
-	buttonPanel.setCellWidth(runStopButton, "50%");
+
+        resetButton = new Button();
+        resetButton.setStyleName("simulationReset");
+        setTouchToolIcon(resetButton, "M4 10a8 8 0 1 1 1 8M4 4v6h6");
+        resetButton.getElement().appendChild(Document.get().createTextNode(Locale.LS("Reset")));
+        String resetLabel = Locale.LS("Reset simulation");
+        resetButton.setTitle(resetLabel);
+        resetButton.getElement().setAttribute("aria-label", resetLabel);
+        resetButton.addClickHandler(event -> resetAction());
+        buttonPanel.add(resetButton);
+
+        runStopButton = new Button();
+        runStopButton.setStyleName("simulationRunStop");
+        runStopButton.addClickHandler(event -> setSimRunning(!simIsRunning()));
+        buttonPanel.add(runStopButton);
+        updateRunStopButton();
 	layoutLockButton = new Button();
 	layoutLockButton.setStyleName("egtLayoutLockButton");
 	layoutLockButton.addClickHandler(new ClickHandler() {
@@ -668,16 +666,24 @@ public class UIManager {
     	    	if (app.stopMessage != null)
     	    	    return;
     		app.simRunning = true;
-    		runStopButton.setHTML(Locale.LSHTML("<strong>RUN</strong>&nbsp;/&nbsp;Stop"));
-    		runStopButton.setStylePrimaryName("topButton");
     		app.timer.scheduleRepeating(app.FASTTIMER);
     	} else {
     		app.simRunning = false;
-    		runStopButton.setHTML(Locale.LSHTML("Run&nbsp;/&nbsp;<strong>STOP</strong>"));
-    		runStopButton.setStylePrimaryName("topButton-red");
     		app.timer.cancel();
 		repaint();
     	}
+        updateRunStopButton();
+    }
+
+    private void updateRunStopButton() {
+        boolean running = simIsRunning();
+        String action = Locale.LS(running ? "Stop" : "Start");
+        String label = Locale.LS(running ? "Stop simulation" : "Start simulation");
+        setTouchToolIcon(runStopButton, running ? "M6 6h12v12H6z" : "M8 5l12 7-12 7z");
+        runStopButton.getElement().appendChild(Document.get().createTextNode(action));
+        runStopButton.getElement().setAttribute("data-running", String.valueOf(running));
+        runStopButton.getElement().setAttribute("aria-label", label);
+        runStopButton.setTitle(label);
     }
 
     public boolean simIsRunning() {
