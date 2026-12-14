@@ -202,9 +202,9 @@ public class UIManager {
 	menus.recoverItem.setEnabled(app.recovery != null);
 
 	int width=(int)RootLayoutPanel.get().getOffsetWidth();
-        // Allow five touch targets when the window can spare the width.
+        // Allow all five tools in one row when the window can spare the width.
         boolean touchInput = hasTouchInput();
-        int maxSidebarWidth = touchInput ? 260 : 166;
+        int maxSidebarWidth = touchInput ? 260 : 210;
         int minSidebarWidth = touchInput ? 164 : 128;
         VERTICALPANELWIDTH = Math.max(minSidebarWidth, Math.min(maxSidebarWidth, width / 5));
 
@@ -339,14 +339,10 @@ public class UIManager {
 
 	setToolbar(); // calls setCanvasSize()
 	layoutPanel.add(cv);
-        FlowPanel touchHeader = touchInput ? new FlowPanel() : null;
-        if (touchHeader != null) {
-            touchHeader.setStyleName("circuitTouchHeader");
-            verticalPanel.add(touchHeader);
-            touchHeader.add(buttonPanel);
-        } else {
-            verticalPanel.add(buttonPanel);
-        }
+        FlowPanel toolsHeader = new FlowPanel();
+        toolsHeader.setStyleName("circuitToolsHeader");
+        verticalPanel.add(toolsHeader);
+        toolsHeader.add(buttonPanel);
 	buttonPanel.setWidth("100%");
 	buttonPanel.setStyleName("egtPrimaryControls");
 	buttonPanel.add(resetButton = new Button(Locale.LS("Reset")));
@@ -402,35 +398,30 @@ public class UIManager {
 	    Storage storage = Storage.getLocalStorageIfSupported();
 	    if (storage != null) storage.setItem("trackpadMode", trackpadMode);
 	});
-        if (touchHeader == null) {
-            verticalPanel.add(panViewButton);
-            verticalPanel.add(trackpadButton);
-            verticalPanel.add(layoutLockButton);
-        } else {
-            FlowPanel tools = new FlowPanel();
-            tools.setStyleName("circuitTouchTools");
-            touchHeader.add(tools);
-            selectToolButton = new Button();
-            selectToolButton.addClickHandler(event -> selectCircuitTool());
-            addTouchTool(tools, selectToolButton, "Select / Cancel", "Click a component. Esc or Space ends drawing.", "M4 3l15 11-7 1-3 6z");
-            if (!noEditing) {
-                drawWireButton = new Button();
-                drawWireButton.addClickHandler(event -> {
-                    if (isReadOnly()) return;
-                    setMouseMode(MouseManager.MODE_ADD_ELM);
-                    sidebarWireDrawing = !workbenchLayout;
-                    mouseModeStr = sidebarWireDrawing ? wireInspector.drawingTool() : "RoutedWireElm";
-                    wireInspector.select(null);
-                    if (sidebar != null) sidebar.setVerticalScrollPosition(0);
-                    updateToolbar();
-                    app.repaint();
-                });
-                addTouchTool(tools, drawWireButton, "Draw wire", "Draw connections and open wire settings.", "M6 17V7h12 M2 14h6v6H2z M16 4h6v6h-6z");
-            }
-            addTouchTool(tools, panViewButton, "Pan view", "Ctrl + drag with the left mouse button, or drag with the middle button.", "M7 12V6a1.5 1.5 0 013 0v5-7a1.5 1.5 0 013 0v7-6a1.5 1.5 0 013 0v7-4a1.5 1.5 0 013 0v7q0 7-7 7-4 0-6-4l-3-5q0-3 2-2l2 2z");
-            addTouchTool(tools, trackpadButton, "Trackpad mode", "Two fingers scroll the circuit. Pinch to zoom.", "M3 4h18v16H3z M3 15h18 M12 15v5");
-            tools.add(layoutLockButton);
+        FlowPanel tools = new FlowPanel();
+        tools.setStyleName("circuitTools");
+        if (touchInput) tools.addStyleName("circuitToolsTouch");
+        toolsHeader.add(tools);
+        selectToolButton = new Button();
+        selectToolButton.addClickHandler(event -> selectCircuitTool());
+        addTouchTool(tools, selectToolButton, "Select / Cancel", "Click a component. Esc or Space ends drawing.", "M4 3l15 11-7 1-3 6z");
+        if (!noEditing) {
+            drawWireButton = new Button();
+            drawWireButton.addClickHandler(event -> {
+                if (isReadOnly()) return;
+                setMouseMode(MouseManager.MODE_ADD_ELM);
+                sidebarWireDrawing = !workbenchLayout;
+                mouseModeStr = sidebarWireDrawing ? wireInspector.drawingTool() : "RoutedWireElm";
+                wireInspector.select(null);
+                if (sidebar != null) sidebar.setVerticalScrollPosition(0);
+                updateToolbar();
+                app.repaint();
+            });
+            addTouchTool(tools, drawWireButton, "Draw wire", "Draw connections and open wire settings.", "M6 17V7h12 M2 14h6v6H2z M16 4h6v6h-6z");
         }
+        addTouchTool(tools, panViewButton, "Pan view", "Ctrl + drag with the left mouse button, or drag with the middle button.", "M7 12V6a1.5 1.5 0 013 0v5-7a1.5 1.5 0 013 0v7-6a1.5 1.5 0 013 0v7-4a1.5 1.5 0 013 0v7q0 7-7 7-4 0-6-4l-3-5q0-3 2-2l2 2z");
+        addTouchTool(tools, trackpadButton, "Trackpad mode", "Two fingers scroll the circuit. Pinch to zoom.", "M3 4h18v16H3z M3 15h18 M12 15v5");
+        tools.add(layoutLockButton);
 	Storage trackpadStorage = Storage.getLocalStorageIfSupported();
 	setTrackpadMode(trackpadStorage == null ? null : trackpadStorage.getItem("trackpadMode"));
         updateWireToolHint();
@@ -1074,16 +1065,11 @@ public class UIManager {
 	    return;
 	boolean locked = workbenchLayout ? !workbenchLayoutUnlocked : menus.noEditCheckItem.getState();
 	String action = Locale.LS(locked ? "Unlock Layout" : "Lock Layout");
-	if (layoutLockButton.getParent() instanceof FlowPanel) {
-            String body = "M5 10h14v11H5z M12 14v3 ";
-            setTouchToolIcon(layoutLockButton,
-                body + (locked ? "M8 10V7a4 4 0 018 0v3" : "M8 10V7a4 4 0 018 0"));
-            setTouchToolHint(layoutLockButton, action,
-                Locale.LS(locked ? "Layout locked. Click to unlock." : "Layout unlocked. Click to lock."));
-        } else {
-            layoutLockButton.setTitle(action);
-            layoutLockButton.setHTML((locked ? "&#128274;&nbsp;" : "&#128275;&nbsp;") + action);
-        }
+        String body = "M5 10h14v11H5z M12 14v3 ";
+        setTouchToolIcon(layoutLockButton,
+            body + (locked ? "M8 10V7a4 4 0 018 0v3" : "M8 10V7a4 4 0 018 0"));
+        setTouchToolHint(layoutLockButton, action,
+            Locale.LS(locked ? "Layout locked. Click to unlock." : "Layout unlocked. Click to lock."));
 	layoutLockButton.getElement().setAttribute("aria-label", action);
 	layoutLockButton.getElement().setAttribute("aria-pressed", locked ? "true" : "false");
 	layoutLockButton.setStyleName("egtLayoutLockButton");
@@ -1314,13 +1300,8 @@ public class UIManager {
 	trackpadMode = "on".equals(mode) || "true".equals(mode) ? "on" : "off".equals(mode) ? "off" : "auto";
 	String label = "on".equals(trackpadMode) ? Locale.LS("Trackpad on") : "off".equals(trackpadMode) ? Locale.LS("Trackpad off") : "Auto";
         String description = Locale.LS("Trackpad mode") + " · " + label;
-        if (selectToolButton == null) {
-            trackpadButton.setText(description);
-            trackpadButton.setTitle(description);
-        } else {
-            setTouchToolHint(trackpadButton, description,
-                Locale.LS("Auto or On: two fingers to pan, pinch to zoom."));
-        }
+        setTouchToolHint(trackpadButton, description,
+            Locale.LS("Auto or On: two fingers to pan, pinch to zoom."));
         trackpadButton.getElement().setAttribute("aria-label", description);
         trackpadButton.getElement().setAttribute("data-trackpad", trackpadMode);
     }

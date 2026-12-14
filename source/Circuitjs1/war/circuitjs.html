@@ -137,15 +137,15 @@
     display: block;
     border: 0;
 }
-.circuitSidebar #painel > tbody > tr:has(.circuitTouchHeader) {
+.circuitSidebar #painel > tbody > tr:has(.circuitToolsHeader) {
     position: sticky;
     top: 0;
     z-index: 3;
     background: #f5f8fa;
     box-shadow: 0 1px 3px #162c4233;
 }
-.circuitTouchTools {
-    --tool-size: 40px;
+.circuitTools {
+    --tool-size: 34px;
     --tool-gap: 4px;
     position: relative;
     display: flex;
@@ -154,10 +154,11 @@
     gap: var(--tool-gap);
     padding: 3px 4px 5px;
 }
+.circuitTools.circuitToolsTouch { --tool-size: 40px }
 @media (any-pointer: coarse) {
-    .circuitTouchTools { --tool-size: 44px }
+    .circuitTools.circuitToolsTouch { --tool-size: 44px }
 }
-.circuitTouchTools button {
+.circuitTools button {
     /* Keep at least three columns if a container is narrower than the usual sidebar. */
     --button-size: min(var(--tool-size), calc((100cqw - 16px) / 3));
     box-sizing: border-box;
@@ -176,14 +177,14 @@
     color: #233649;
     touch-action: manipulation;
 }
-.circuitTouchTools button[aria-pressed="true"], .circuitTouchTools button[data-trackpad="on"] {
+.circuitTools button[aria-pressed="true"], .circuitTools button[data-trackpad="on"] {
     background: #006f66;
     border-color: #006f66;
     color: #fff;
 }
-.circuitTouchTools button[data-trackpad="off"] { opacity: .65 }
-.circuitTouchTools svg { display: block; width: 20px; height: 20px; margin: auto }
-.circuitTouchTools button[data-tool-tip]::after {
+.circuitTools button[data-trackpad="off"] { opacity: .65 }
+.circuitTools svg { display: block; width: 20px; height: 20px; margin: auto }
+.circuitTools button[data-tool-tip]::after {
     content: attr(data-tool-tip);
     display: none;
     position: absolute;
@@ -199,10 +200,10 @@
     white-space: normal;
     pointer-events: none;
 }
-.circuitTouchTools button[data-tool-tip]:focus-visible::after { display: block }
+.circuitTools button[data-tool-tip]:focus-visible::after { display: block }
 @media (any-hover: hover) {
-    .circuitTouchTools:hover button[data-tool-tip]:not(:hover)::after { display: none }
-    .circuitTouchTools button[data-tool-tip]:hover::after { display: block }
+    .circuitTools:hover button[data-tool-tip]:not(:hover)::after { display: none }
+    .circuitTools button[data-tool-tip]:hover::after { display: block }
 }
 .wireInspector {
     box-sizing: border-box;
@@ -370,7 +371,7 @@
     <!-- 'nocache.js' file (also called a "selection script") is     -->
     <!-- produced by the GWT compiler in the module output directory -->
     <!-- or generated automatically in development mode.             -->
-    <script language="javascript" src="circuitjs1/circuitjs1.nocache.js?v=20261214-tablet-tools"></script>
+    <script language="javascript" src="circuitjs1/circuitjs1.nocache.js?v=20261214-desktop-tools"></script>
     
     <!-- Include a history iframe to enable full GWT history support -->
     <!-- (the id must be exactly as shown)                           -->
