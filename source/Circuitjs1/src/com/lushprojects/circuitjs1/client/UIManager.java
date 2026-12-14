@@ -30,6 +30,7 @@ import com.google.gwt.user.client.ui.Button;
 import com.google.gwt.user.client.ui.CellPanel;
 import com.google.gwt.user.client.ui.DockLayoutPanel;
 import com.google.gwt.user.client.ui.Frame;
+import com.google.gwt.user.client.ui.FlowPanel;
 import com.google.gwt.user.client.ui.HorizontalPanel;
 import com.google.gwt.user.client.ui.Label;
 import com.google.gwt.user.client.ui.MenuBar;
@@ -63,6 +64,9 @@ public class UIManager {
     PopupPanel contextPanel = null;
     MouseManager mouse;
     WireInspector wireInspector;
+    boolean sidebarWireDrawing;
+    private ScrollPanel sidebar;
+    private Button selectToolButton, drawWireButton;
 
     String mouseModeStr = "Select";
     private Anchor workshopLink;
@@ -198,11 +202,11 @@ public class UIManager {
 	menus.recoverItem.setEnabled(app.recovery != null);
 
 	int width=(int)RootLayoutPanel.get().getOffsetWidth();
-	VERTICALPANELWIDTH = width/5;
-	if (VERTICALPANELWIDTH > 166)
-	    VERTICALPANELWIDTH = 166;
-	if (VERTICALPANELWIDTH < 128)
-	    VERTICALPANELWIDTH = 128;
+        // Allow five touch targets when the window can spare the width.
+        boolean touchInput = hasTouchInput();
+        int maxSidebarWidth = touchInput ? 260 : 166;
+        int minSidebarWidth = touchInput ? 164 : 128;
+        VERTICALPANELWIDTH = Math.max(minSidebarWidth, Math.min(maxSidebarWidth, width / 5));
 
 	verticalPanel=new VerticalPanel();
 
@@ -222,7 +226,7 @@ public class UIManager {
 	topPanelCheckboxLabel.setAttribute("for", "toptrigger");
 
 	// make buttons side by side if there's room
-	buttonPanel=(VERTICALPANELWIDTH == 166) ? new HorizontalPanel() : new VerticalPanel();
+	buttonPanel=(VERTICALPANELWIDTH >= 166) ? new HorizontalPanel() : new VerticalPanel();
 
 	menus.pasteItem.setEnabled(false);
 
@@ -301,7 +305,7 @@ public class UIManager {
 		DOM.appendChild(layoutPanel.getElement(), sidePanelCheckbox);
 		DOM.appendChild(layoutPanel.getElement(), sidePanelCheckboxLabel);
 	    verticalPanel.setWidth("100%");
-	    ScrollPanel sidebar = new ScrollPanel(verticalPanel);
+	    sidebar = new ScrollPanel(verticalPanel);
 	    sidebar.addStyleName("circuitSidebar");
 	    sidebar.getElement().setAttribute("role", "region");
 	    sidebar.getElement().setAttribute("aria-label", Locale.LS("Circuit controls"));
@@ -335,7 +339,14 @@ public class UIManager {
 
 	setToolbar(); // calls setCanvasSize()
 	layoutPanel.add(cv);
-	verticalPanel.add(buttonPanel);
+        FlowPanel touchHeader = touchInput ? new FlowPanel() : null;
+        if (touchHeader != null) {
+            touchHeader.setStyleName("circuitTouchHeader");
+            verticalPanel.add(touchHeader);
+            touchHeader.add(buttonPanel);
+        } else {
+            verticalPanel.add(buttonPanel);
+        }
 	buttonPanel.setWidth("100%");
 	buttonPanel.setStyleName("egtPrimaryControls");
 	buttonPanel.add(resetButton = new Button(Locale.LS("Reset")));
@@ -382,7 +393,7 @@ public class UIManager {
 			? MouseManager.MODE_SELECT : MouseManager.MODE_DRAG_ALL);
 	    }
 	});
-	verticalPanel.add(panViewButton);
+
 	trackpadButton = new Button(Locale.LS("Trackpad mode"));
 	trackpadButton.setStyleName("egtLayoutLockButton");
 	trackpadButton.setTitle(Locale.LS("Two fingers scroll the circuit. Pinch to zoom."));
@@ -391,33 +402,41 @@ public class UIManager {
 	    Storage storage = Storage.getLocalStorageIfSupported();
 	    if (storage != null) storage.setItem("trackpadMode", trackpadMode);
 	});
-	verticalPanel.add(trackpadButton);
+        if (touchHeader == null) {
+            verticalPanel.add(panViewButton);
+            verticalPanel.add(trackpadButton);
+            verticalPanel.add(layoutLockButton);
+        } else {
+            FlowPanel tools = new FlowPanel();
+            tools.setStyleName("circuitTouchTools");
+            touchHeader.add(tools);
+            selectToolButton = new Button();
+            selectToolButton.addClickHandler(event -> selectCircuitTool());
+            addTouchTool(tools, selectToolButton, "Select / Cancel", "Click a component. Esc or Space ends drawing.", "M4 3l15 11-7 1-3 6z");
+            if (!noEditing) {
+                drawWireButton = new Button();
+                drawWireButton.addClickHandler(event -> {
+                    if (isReadOnly()) return;
+                    setMouseMode(MouseManager.MODE_ADD_ELM);
+                    sidebarWireDrawing = !workbenchLayout;
+                    mouseModeStr = sidebarWireDrawing ? wireInspector.drawingTool() : "RoutedWireElm";
+                    wireInspector.select(null);
+                    if (sidebar != null) sidebar.setVerticalScrollPosition(0);
+                    updateToolbar();
+                    app.repaint();
+                });
+                addTouchTool(tools, drawWireButton, "Draw wire", "Draw connections and open wire settings.", "M6 17V7h12 M2 14h6v6H2z M16 4h6v6h-6z");
+            }
+            addTouchTool(tools, panViewButton, "Pan view", "Ctrl + drag with the left mouse button, or drag with the middle button.", "M7 12V6a1.5 1.5 0 013 0v5-7a1.5 1.5 0 013 0v7-6a1.5 1.5 0 013 0v7-4a1.5 1.5 0 013 0v7q0 7-7 7-4 0-6-4l-3-5q0-3 2-2l2 2z");
+            addTouchTool(tools, trackpadButton, "Trackpad mode", "Two fingers scroll the circuit. Pinch to zoom.", "M3 4h18v16H3z M3 15h18 M12 15v5");
+            tools.add(layoutLockButton);
+        }
 	Storage trackpadStorage = Storage.getLocalStorageIfSupported();
 	setTrackpadMode(trackpadStorage == null ? null : trackpadStorage.getItem("trackpadMode"));
+        updateWireToolHint();
 
-	verticalPanel.add(layoutLockButton);
 	setLayoutLockAvailable(false);
 	verticalPanel.add(wireInspector = new WireInspector(this));
-	if (hasTouchInput()) {
-	    Button select = new Button(Locale.LS("Select / Cancel"));
-	    select.setStyleName("egtLayoutLockButton");
-	    select.addClickHandler(event -> selectCircuitTool());
-	    verticalPanel.add(select);
-	    if (!noEditing) {
-		Button wire = new Button(Locale.LS("Draw wire"));
-		wire.setStyleName("egtLayoutLockButton");
-		wire.setTitle(Locale.LS("Add Routed Wire"));
-		wire.addClickHandler(event -> {
-		    if (isReadOnly()) return;
-		    setMouseMode(MouseManager.MODE_ADD_ELM);
-		    mouseModeStr = "RoutedWireElm";
-		    updateToolbar();
-		    app.repaint();
-		});
-		verticalPanel.add(wire);
-	    }
-	}
-
 
 	egtRealtimeButton = new Button();
 	egtRealtimeButton.setStyleName("egtRealtimeButton");
@@ -1055,8 +1074,16 @@ public class UIManager {
 	    return;
 	boolean locked = workbenchLayout ? !workbenchLayoutUnlocked : menus.noEditCheckItem.getState();
 	String action = Locale.LS(locked ? "Unlock Layout" : "Lock Layout");
-	layoutLockButton.setHTML((locked ? "&#128274;&nbsp;" : "&#128275;&nbsp;") + action);
-	layoutLockButton.setTitle(action);
+	if (layoutLockButton.getParent() instanceof FlowPanel) {
+            String body = "M5 10h14v11H5z M12 14v3 ";
+            setTouchToolIcon(layoutLockButton,
+                body + (locked ? "M8 10V7a4 4 0 018 0v3" : "M8 10V7a4 4 0 018 0"));
+            setTouchToolHint(layoutLockButton, action,
+                Locale.LS(locked ? "Layout locked. Click to unlock." : "Layout unlocked. Click to lock."));
+        } else {
+            layoutLockButton.setTitle(action);
+            layoutLockButton.setHTML((locked ? "&#128274;&nbsp;" : "&#128275;&nbsp;") + action);
+        }
 	layoutLockButton.getElement().setAttribute("aria-label", action);
 	layoutLockButton.getElement().setAttribute("aria-pressed", locked ? "true" : "false");
 	layoutLockButton.setStyleName("egtLayoutLockButton");
@@ -1160,6 +1187,7 @@ public class UIManager {
 	    app.menus.refreshEgtLeiterWahl();
 	}
 	toolbar.highlightButton(mouseModeStr);
+        updateSidebarTools();
     }
 
     void pushSubcircuit(CustomCompositeElm cce, Vector<CircuitElm> allElms) {
@@ -1207,6 +1235,50 @@ public class UIManager {
 	return $wnd.navigator.maxTouchPoints > 0;
     }-*/;
 
+    private void updateSidebarTools() {
+        if (selectToolButton != null)
+            selectToolButton.getElement().setAttribute("aria-pressed", String.valueOf(mouse.mouseMode == MouseManager.MODE_SELECT));
+        if (drawWireButton != null)
+            drawWireButton.getElement().setAttribute("aria-pressed", String.valueOf(sidebarWireDrawing));
+    }
+
+    private void addTouchTool(FlowPanel tools, Button button, String title, String hint, String path) {
+        button.getElement().setAttribute("aria-label", Locale.LS(title));
+        setTouchToolHint(button, Locale.LS(title), Locale.LS(hint));
+        setTouchToolIcon(button, path);
+        tools.add(button);
+    }
+
+    private void setTouchToolHint(Button button, String label, String hint) {
+        button.getElement().removeAttribute("title");
+        button.getElement().setAttribute("data-tool-tip", label + " — " + hint);
+        button.getElement().setAttribute("aria-description", hint);
+    }
+
+    private void updateWireToolHint() {
+        if (drawWireButton == null) return;
+        String hint = Locale.LS("Draw connections and open wire settings.");
+        String routed = wireShortcut("RoutedWireElm");
+        String normal = wireShortcut("WireElm");
+        if (!routed.isEmpty()) hint += " " + Locale.LS("Add Routed Wire") + ": " + routed + ".";
+        if (!normal.isEmpty()) hint += " " + Locale.LS("Add Wire") + ": " + normal + ".";
+        setTouchToolHint(drawWireButton, Locale.LS("Draw wire"), hint);
+    }
+
+    private String wireShortcut(String tool) {
+        for (char key = '!'; key < app.shortcuts.length; key++) {
+            if (!tool.equals(app.shortcuts[key])) continue;
+            if (key >= 'A' && key <= 'Z') return Locale.LS("Shift") + " + " + key;
+            return Character.toString(Character.toUpperCase(key));
+        }
+        return "";
+    }
+
+    private void setTouchToolIcon(Button button, String path) {
+        button.setHTML("<svg viewBox='0 0 24 24' aria-hidden='true' fill='none' stroke='currentColor' "
+            + "stroke-width='1.8' stroke-linejoin='round'><path d='" + path + "'/></svg>");
+    }
+
     void selectCircuitTool() {
 	setMouseMode(MouseManager.MODE_SELECT);
 	mouse.tempMouseMode = MouseManager.MODE_SELECT;
@@ -1216,8 +1288,10 @@ public class UIManager {
     }
 
     void setMouseMode(int mode) {
+        sidebarWireDrawing = false;
 	mouse.cancelPendingTouchWire();
     	mouse.mouseMode = mode;
+        updateSidebarTools();
 	if (panViewButton != null)
 	    panViewButton.getElement().setAttribute("aria-pressed", String.valueOf(mode == MouseManager.MODE_DRAG_ALL));
     	if ( mode == MouseManager.MODE_ADD_ELM ) {
@@ -1239,7 +1313,16 @@ public class UIManager {
     void setTrackpadMode(String mode) {
 	trackpadMode = "on".equals(mode) || "true".equals(mode) ? "on" : "off".equals(mode) ? "off" : "auto";
 	String label = "on".equals(trackpadMode) ? Locale.LS("Trackpad on") : "off".equals(trackpadMode) ? Locale.LS("Trackpad off") : "Auto";
-	trackpadButton.setText(Locale.LS("Trackpad mode") + " · " + label);
+        String description = Locale.LS("Trackpad mode") + " · " + label;
+        if (selectToolButton == null) {
+            trackpadButton.setText(description);
+            trackpadButton.setTitle(description);
+        } else {
+            setTouchToolHint(trackpadButton, description,
+                Locale.LS("Auto or On: two fingers to pan, pinch to zoom."));
+        }
+        trackpadButton.getElement().setAttribute("aria-label", description);
+        trackpadButton.getElement().setAttribute("data-trackpad", trackpadMode);
     }
 
     void setGrid() {
@@ -1730,6 +1813,7 @@ public class UIManager {
     }
 
     void saveShortcuts() {
+        updateWireToolHint();
         Storage stor = Storage.getLocalStorageIfSupported();
         if (stor == null)
             return;
@@ -1781,6 +1865,7 @@ public class UIManager {
         		}
             }
         }
+        updateWireToolHint();
     }
 
     String getLabelTextForClass(String cls) {

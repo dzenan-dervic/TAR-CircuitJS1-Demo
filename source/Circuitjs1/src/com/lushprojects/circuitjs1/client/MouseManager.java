@@ -1573,6 +1573,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	try {
 	    dragElm = sim.constructElement(ui.mouseModeStr, x0, y0);
             if (dragElm instanceof WireElm) {
+                if (ui.sidebarWireDrawing) ui.wireInspector.styleNewWire((WireElm) dragElm);
                 snapDrawingWire((WireElm) dragElm, 0, gx, gy);
                 dragElm.x2 = dragElm.x;
                 dragElm.y2 = dragElm.y;
@@ -1701,7 +1702,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     			sim.undoManager.writeRecoveryToStorage();
     			sim.unsavedChanges = true;
 			dragElm = null;
-			if (touchMouseDown) ui.selectCircuitTool();
+			if (touchMouseDown && !ui.sidebarWireDrawing) ui.selectCircuitTool();
 			else sim.updateToolbar();
     		}
     	}

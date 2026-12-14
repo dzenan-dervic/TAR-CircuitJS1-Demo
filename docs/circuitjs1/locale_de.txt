@@ -1588,7 +1588,12 @@
 "SCHUETZ-11 Three Wire"="SCHÜTZ-11 Dreileiter (nicht nachschaltbar)"
 "INST-09 Motion Sensor with Manual Buttons"="INST-09 Bewegungsmelder mit Steuertastern"
 
-
 "Select / Cancel"="Auswahl / Abbrechen"
 "Draw wire"="Leitung zeichnen"
+"Click a component. Esc or Space ends drawing."="Bauteil anklicken. Esc oder Leertaste beendet das Zeichnen."
+"Draw connections and open wire settings."="Verbindungen zeichnen und Leitungsmenü öffnen."
+"Ctrl + drag with the left mouse button, or drag with the middle button."="Strg + mit linker Maustaste ziehen oder mit mittlerer Maustaste ziehen."
+"Layout locked. Click to unlock."="Gesperrt. Zum Entsperren anklicken."
+"Layout unlocked. Click to lock."="Entsperrt. Zum Sperren anklicken."
+"Auto or On: two fingers to pan, pinch to zoom."="Auto oder Ein: Mit zwei Fingern verschieben, zum Zoomen spreizen oder zusammenziehen."
 "Tap the wire destination"="Leitungsziel antippen"

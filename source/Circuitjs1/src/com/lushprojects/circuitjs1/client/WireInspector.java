@@ -10,6 +10,9 @@ import com.google.gwt.user.client.ui.ListBox;
 final class WireInspector extends FlowPanel {
     private final UIManager ui;
     private WireElm wire;
+    private WireElm draft;
+    private boolean automaticDrawing = true;
+    private final Button close;
     private final Button[] presets = new Button[EGTLeitungElm.ROLE_CUSTOM];
     private final TextBox picker = new TextBox();
     private final Button voltage;
@@ -24,7 +27,7 @@ final class WireInspector extends FlowPanel {
         setVisible(false);
         FlowPanel head = row();
         head.add(new Label("Leitung"));
-        Button close = button(head, "×", () -> select(null));
+        close = button(head, "×", () -> select(null));
         close.getElement().setAttribute("aria-label", "Auswahl aufheben");
         add(new Label("Farbe"));
         FlowPanel palette = row();
@@ -88,7 +91,7 @@ final class WireInspector extends FlowPanel {
         } else {
             int ink = role < 0 ? 0 : WireElm.ROLE_INK[role];
             if (ink == wire.inkIndex() && hex == null) return;
-            ui.app.undoManager.pushUndo();
+            if (wire != draft) ui.app.undoManager.pushUndo();
             wire.flags = (wire.flags & ~WireElm.INK_MASK) | (ink << WireElm.INK_SHIFT);
             if (hex != null) wire.chosenInk = new Color(hex);
         }
@@ -97,12 +100,30 @@ final class WireInspector extends FlowPanel {
 
     private void changeFlags(int flags) {
         if (flags == wire.flags) return;
-        ui.app.undoManager.pushUndo();
+        if (wire != draft) ui.app.undoManager.pushUndo();
         wire.flags = flags;
         changed();
     }
 
+    String drawingTool() {
+        return automaticDrawing ? "RoutedWireElm" : "WireElm";
+    }
+
+    void styleNewWire(WireElm newWire) {
+        if (draft != null) draft.copyStyleTo(newWire);
+    }
+
     private void route(boolean auto) {
+        if (wire == draft) {
+            if (automaticDrawing != auto) {
+                ui.mouse.cancelPendingTouchWire();
+                automaticDrawing = auto;
+                ui.mouseModeStr = drawingTool();
+                ui.updateToolbar();
+                changed();
+            }
+            return;
+        }
         if (!auto && !(wire instanceof RoutedWireElm)) return;
         ui.app.undoManager.pushUndo();
         WireElm next = auto ? new RoutedWireElm(wire.x, wire.y) : new WireElm(wire.x, wire.y);
@@ -118,6 +139,12 @@ final class WireInspector extends FlowPanel {
     }
 
     private void changed() {
+        if (wire == draft) {
+            if (ui.mouse.dragElm instanceof WireElm) styleNewWire((WireElm) ui.mouse.dragElm);
+            select(null);
+            ui.app.repaint();
+            return;
+        }
         ui.app.unsavedChanges = true;
         ui.app.undoManager.writeRecoveryToStorage();
         select(wire);
@@ -126,23 +153,29 @@ final class WireInspector extends FlowPanel {
 
     private boolean valid() {
         return wire != null && !ui.workbenchLayout && !ui.isReadOnly()
-            && wire.busWidth == 1 && ui.elmList.contains(wire);
+            && wire.busWidth == 1 && (wire == draft ? ui.sidebarWireDrawing : ui.elmList.contains(wire));
     }
 
     void checkSelection() {
-        if (wire != null && (!wire.selected || !valid())) select(null);
+        if (wire != null && (!valid() || (wire != draft && !wire.selected))) select(null);
     }
 
     void select(CircuitElm target) {
-        if (wire != null) wire.setSelected(false);
+        if (wire != null && wire != draft) wire.setSelected(false);
         wire = target instanceof WireElm && !(target instanceof EGTInstallationsleitungElm) ? (WireElm) target : null;
+        if (ui.sidebarWireDrawing && !ui.isReadOnly() && !ui.workbenchLayout) {
+            if (draft == null) draft = new WireElm(0, 0);
+            wire = draft;
+        }
         if (!valid()) {
             wire = null;
             setVisible(false);
             return;
         }
-        wire.setSelected(true);
-        boolean auto = wire instanceof RoutedWireElm;
+        boolean drawing = wire == draft;
+        close.setVisible(!drawing);
+        if (!drawing) wire.setSelected(true);
+        boolean auto = drawing ? automaticDrawing : wire instanceof RoutedWireElm;
         EGTLeitungElm conductor = wire instanceof EGTLeitungElm ? (EGTLeitungElm) wire : null;
         boolean standard = conductor == null;
         for (int i = 0; i < presets.length; i++) {
@@ -162,7 +195,7 @@ final class WireInspector extends FlowPanel {
         straight.getElement().setAttribute("aria-pressed", String.valueOf(!auto));
         automatic.getElement().setAttribute("aria-pressed", String.valueOf(auto));
         style.setSelectedIndex(wire.hasFlag(WireElm.BOLD) ? 1 : 0);
-        reroute.setVisible(auto);
+        reroute.setVisible(auto && !drawing);
         setVisible(true);
     }
 }

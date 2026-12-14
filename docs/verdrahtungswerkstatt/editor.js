@@ -2539,7 +2539,10 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
   }
   function fit(){
     const left=ctx.state.modules.length?Math.min(...ctx.state.modules.map(m=>m.x)):24,top=ctx.state.modules.length?Math.min(...ctx.state.modules.map(m=>m.y)):61;
-    const right=ctx.state.modules.length?Math.max(...ctx.state.modules.map(m=>m.x+m.el.offsetWidth)):1700,bottom=ctx.state.modules.length?Math.max(...ctx.state.modules.map(m=>m.y+m.el.offsetHeight)):780;
+    const right=ctx.state.modules.length?Math.max(...ctx.state.modules.map(m=>m.x+m.el.offsetWidth)):1700;
+    const rails=ctx.dom.board.querySelectorAll(':scope > .rail');
+    const lastRail=rails[rails.length-1];
+    const bottom=ctx.state.modules.length?Math.max(...ctx.state.modules.map(m=>m.y+m.el.offsetHeight)):lastRail ? lastRail.offsetTop+lastRail.offsetHeight+140 : 780;
     ctx.state.scale=Math.max(.15,Math.min(1.2,(ctx.dom.viewport.clientWidth-72)/(right-left),(ctx.dom.viewport.clientHeight-72)/(bottom-top)));
     ctx.state.camera={x:(ctx.dom.viewport.clientWidth-(right-left)*ctx.state.scale)/2-left*ctx.state.scale,y:(ctx.dom.viewport.clientHeight-(bottom-top)*ctx.state.scale)/2-top*ctx.state.scale};
     ctx.services.editor.applyView();ctx.state.viewReady=true;
