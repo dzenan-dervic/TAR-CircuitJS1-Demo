@@ -1645,7 +1645,11 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     	if (tempMouseMode == MODE_SELECT && selectedArea == null)
     	    clearSelection();
 
-    	// cmd-click = split wire
+        if (!ui.workbenchLayout && mouseMode == MODE_SELECT && tempMouseMode == MODE_SELECT
+            && selectedArea == null && !passedDragThreshold)
+            ui.wireInspector.select(mouseElm);
+
+        // cmd-click = split wire
     	if (tempMouseMode == MODE_DRAG_POST && draggingPost == -1)
     	    doSplit(mouseElm);
 

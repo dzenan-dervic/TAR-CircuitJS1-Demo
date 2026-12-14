@@ -19,12 +19,70 @@
 
 package com.lushprojects.circuitjs1.client;
 
+import com.google.gwt.xml.client.Document;
+import com.google.gwt.xml.client.Element;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Vector;
 
     class WireElm extends CircuitElm {
-	int busWidth = 1;
+	// High bits are persisted by the existing wire serializers.
+        static final int INK_SHIFT = 16, INK_MASK = 7 << INK_SHIFT, BOLD = 1 << 19;
+        // Keep the original indices, including red as the default custom colour.
+        static final int CUSTOM_INK = 4, PE_INK = 6;
+        static final int[] ROLE_INK = {1, 2, 5, 3, PE_INK, CUSTOM_INK};
+        private static final Color[] INK = {null, EGTStyle.COL_L1, EGTStyle.COL_L2,
+            EGTStyle.COL_N, null, EGTStyle.COL_L3, EGTStyle.COL_PE_G};
+        Color chosenInk = new Color("#e44839");
+
+        int inkIndex() {
+            if (this instanceof EGTLeitungElm) return 0;
+            int index = (flags & INK_MASK) >> INK_SHIFT;
+            return index < INK.length ? index : 0;
+        }
+
+        void dumpXml(Document doc, Element elem) {
+            super.dumpXml(doc, elem);
+            if (inkIndex() == CUSTOM_INK)
+                XMLSerializer.dumpAttr(elem, "ink", chosenInk.getHexValue());
+        }
+
+        void undumpXml(XMLDeserializer xml) {
+            super.undumpXml(xml);
+            String hex = xml.parseStringAttr("ink", "");
+            if (hex.matches("#[0-9a-fA-F]{6}")) chosenInk = new Color(hex);
+        }
+
+        void copyStyleTo(WireElm other) {
+            other.flags = flags;
+            other.chosenInk = chosenInk;
+        }
+
+        int lineWidth() { return hasFlag(BOLD) ? 6 : busWidth > 1 ? 5 : 3; }
+
+        void wireColor(Graphics g) {
+            if (inkIndex() == 0) setVoltageColor(g, volts[0]);
+            else g.setColor(inkIndex() == CUSTOM_INK ? chosenInk : INK[inkIndex()]);
+        }
+
+        void drawSection(Graphics g, Point a, Point b) {
+            boolean dark = inkIndex() == 2 || (inkIndex() == CUSTOM_INK &&
+                chosenInk.getRed() + chosenInk.getGreen() + chosenInk.getBlue() < 100);
+            if (inkIndex() != 0 && (needsHighlight() || dark)) {
+                g.setColor(needsHighlight() ? Color.cyan : Color.gray);
+                drawThickLine(g, a, b, lineWidth() + 2);
+            }
+            wireColor(g);
+            drawThickLine(g, a, b, lineWidth());
+            if (inkIndex() == PE_INK) {
+                g.setColor(EGTStyle.COL_PE_Y);
+                g.setLineDash(7, 7);
+                drawThickLine(g, a, b, lineWidth());
+                g.setLineDash(0, 0);
+            }
+        }
+
+        int busWidth = 1;
 	double[] currents;
 
 	public WireElm(int xx, int yy) { super(xx, yy); }
@@ -83,8 +141,7 @@ import java.util.Vector;
 		for (int i = 0; i < currents.length; i++)
 		    current += currents[i];
 	    }
-	    setVoltageColor(g, volts[0]);
-	    drawThickLine(g, point1, point2, (busWidth > 1) ? 5 : 3);
+	    drawSection(g, point1, point2);
 	    doDots(g);
 	    setBbox(point1, point2, 3);
 	    String s = "";
@@ -245,6 +302,7 @@ import java.util.Vector;
                 if (cross == 0 || !pointOnSegmentInterior(trunk.x, trunk.y, trunk.x2, trunk.y2, x, y))
                     continue;
                 WireElm tail = new WireElm(x, y, trunk.x2, trunk.y2, trunk.flags, null);
+                trunk.copyStyleTo(tail);
                 tail.setPoints();
                 trunk.x2 = x;
                 trunk.y2 = y;
@@ -256,6 +314,7 @@ import java.util.Vector;
 
 	WireElm split(int px, int py) {
 	    WireElm newWire = new WireElm(px, py);
+	    copyStyleTo(newWire);
 	    newWire.drag(x2, y2);
 	    drag(px, py);
 	    return newWire;

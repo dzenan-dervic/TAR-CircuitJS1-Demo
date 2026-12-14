@@ -77,7 +77,11 @@ public class UndoManager {
     void doUndo() {
     	if (undoStack.size() == 0)
     		return;
-    	redoStack.add(new UndoItem(sim.dumpCircuit()));
+        String current = sim.dumpCircuit();
+        // Mouse down also records a snapshot for clicks that only dismiss a selection.
+        if (undoStack.size() > 1 && current.equals(undoStack.lastElement().dump))
+            undoStack.remove(undoStack.size() - 1);
+        redoStack.add(new UndoItem(current));
     	UndoItem ui = undoStack.remove(undoStack.size()-1);
     	loadUndoItem(ui);
     	enableUndoRedo();

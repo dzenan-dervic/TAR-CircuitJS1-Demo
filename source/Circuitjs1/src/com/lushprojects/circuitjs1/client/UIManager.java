@@ -36,6 +36,7 @@ import com.google.gwt.user.client.ui.MenuBar;
 import com.google.gwt.user.client.ui.PopupPanel;
 import com.google.gwt.user.client.ui.RootLayoutPanel;
 import com.google.gwt.user.client.ui.RootPanel;
+import com.google.gwt.user.client.ui.ScrollPanel;
 import com.google.gwt.user.client.ui.VerticalPanel;
 import com.google.gwt.user.client.ui.Widget;
 import com.lushprojects.circuitjs1.client.util.Locale;
@@ -61,6 +62,7 @@ public class UIManager {
     Scrollbar powerBar;
     PopupPanel contextPanel = null;
     MouseManager mouse;
+    WireInspector wireInspector;
 
     String mouseModeStr = "Select";
     private Anchor workshopLink;
@@ -298,7 +300,13 @@ public class UIManager {
 	else {
 		DOM.appendChild(layoutPanel.getElement(), sidePanelCheckbox);
 		DOM.appendChild(layoutPanel.getElement(), sidePanelCheckboxLabel);
-	    layoutPanel.addEast(verticalPanel, VERTICALPANELWIDTH);
+	    verticalPanel.setWidth("100%");
+	    ScrollPanel sidebar = new ScrollPanel(verticalPanel);
+	    sidebar.addStyleName("circuitSidebar");
+	    sidebar.getElement().setAttribute("role", "region");
+	    sidebar.getElement().setAttribute("aria-label", Locale.LS("Circuit controls"));
+	    sidebar.getElement().setTabIndex(0);
+	    layoutPanel.addEast(sidebar, VERTICALPANELWIDTH);
 	}
 	layoutPanel.addNorth(toolbar, TOOLBARHEIGHT);
 	menuBar.getElement().insertFirst(menuBar.getElement().getChild(1));
@@ -364,8 +372,6 @@ public class UIManager {
 		    setMouseMode(MouseManager.MODE_SELECT);
 	    }
 	});
-	verticalPanel.add(layoutLockButton);
-	setLayoutLockAvailable(false);
 
 	panViewButton = new Button(Locale.LS("Pan view"));
 	panViewButton.setStyleName("egtLayoutLockButton");
@@ -377,6 +383,21 @@ public class UIManager {
 	    }
 	});
 	verticalPanel.add(panViewButton);
+	trackpadButton = new Button(Locale.LS("Trackpad mode"));
+	trackpadButton.setStyleName("egtLayoutLockButton");
+	trackpadButton.setTitle(Locale.LS("Two fingers scroll the circuit. Pinch to zoom."));
+	trackpadButton.addClickHandler(event -> {
+	    setTrackpadMode("auto".equals(trackpadMode) ? "on" : "on".equals(trackpadMode) ? "off" : "auto");
+	    Storage storage = Storage.getLocalStorageIfSupported();
+	    if (storage != null) storage.setItem("trackpadMode", trackpadMode);
+	});
+	verticalPanel.add(trackpadButton);
+	Storage trackpadStorage = Storage.getLocalStorageIfSupported();
+	setTrackpadMode(trackpadStorage == null ? null : trackpadStorage.getItem("trackpadMode"));
+
+	verticalPanel.add(layoutLockButton);
+	setLayoutLockAvailable(false);
+	verticalPanel.add(wireInspector = new WireInspector(this));
 	if (hasTouchInput()) {
 	    Button select = new Button(Locale.LS("Select / Cancel"));
 	    select.setStyleName("egtLayoutLockButton");
@@ -397,17 +418,6 @@ public class UIManager {
 	    }
 	}
 
-	trackpadButton = new Button(Locale.LS("Trackpad mode"));
-	trackpadButton.setStyleName("egtLayoutLockButton");
-	trackpadButton.setTitle(Locale.LS("Two fingers scroll the circuit. Pinch to zoom."));
-	trackpadButton.addClickHandler(event -> {
-	    setTrackpadMode("auto".equals(trackpadMode) ? "on" : "on".equals(trackpadMode) ? "off" : "auto");
-	    Storage storage = Storage.getLocalStorageIfSupported();
-	    if (storage != null) storage.setItem("trackpadMode", trackpadMode);
-	});
-	verticalPanel.add(trackpadButton);
-	Storage trackpadStorage = Storage.getLocalStorageIfSupported();
-	setTrackpadMode(trackpadStorage == null ? null : trackpadStorage.getItem("trackpadMode"));
 
 	egtRealtimeButton = new Button();
 	egtRealtimeButton.setStyleName("egtRealtimeButton");
@@ -483,7 +493,7 @@ public class UIManager {
 	}
 
 	verticalPanel.add(iFrame = new Frame("iframe.html"));
-	iFrame.setWidth(VERTICALPANELWIDTH+"px");
+	iFrame.setWidth("100%");
 	iFrame.setHeight("100 px");
 	iFrame.getElement().setAttribute("scrolling", "no");
 
@@ -667,6 +677,7 @@ public class UIManager {
     // ---- Drawing/Display ----
 
     public void updateCircuit() {
+        if (wireInspector != null) wireInspector.checkSelection();
         PerfMonitor perfmon = new PerfMonitor();
         perfmon.startContext("updateCircuit()");
 
@@ -1028,7 +1039,6 @@ public class UIManager {
 	menus.noEditCheckItem.setState(locked);
 	if (menus.layoutLockCheckItem != null)
 	    menus.layoutLockCheckItem.setState(locked);
-	updateConductorTools();
 	updateLayoutLockButton();
     }
 
@@ -1150,12 +1160,6 @@ public class UIManager {
 	    app.menus.refreshEgtLeiterWahl();
 	}
 	toolbar.highlightButton(mouseModeStr);
-	updateConductorTools();
-    }
-
-    private void updateConductorTools() {
-	if (toolbar != null)
-	    toolbar.highlightConductor(!isReadOnly() && "EGTLeitungElm".equals(mouseModeStr));
     }
 
     void pushSubcircuit(CustomCompositeElm cce, Vector<CircuitElm> allElms) {

@@ -137,8 +137,14 @@ final class SchematicJunctions {
                 g.context.stroke();
             }
         } else {
-            wire.setVoltageColor(g, wire.volts[0]);
+            wire.wireColor(g);
+            g.setLineWidth(wire.lineWidth());
             g.context.stroke();
+            if (wire.inkIndex() == WireElm.PE_INK) {
+                g.setColor(EGTStyle.COL_PE_Y);
+                g.setLineDash(7, 7);
+                g.context.stroke();
+            }
         }
     }
 

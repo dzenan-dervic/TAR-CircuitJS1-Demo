@@ -184,7 +184,9 @@ import com.google.gwt.xml.client.Element;
 	    setPoints(rp1);
 
 	    // create and return the second half
-	    return new RoutedWireElm(rp2);
+	    RoutedWireElm tail = new RoutedWireElm(rp2);
+	    copyStyleTo(tail);
+	    return tail;
 	}
 
 	@Override
@@ -236,9 +238,9 @@ import com.google.gwt.xml.client.Element;
 	}
 
 	void draw(Graphics g) {
-	    setVoltageColor(g, volts[0]);
+
 	    for (int i = 0; i < routePoints.size() - 1; i++)
-		drawThickLine(g, routePoints.get(i), routePoints.get(i + 1), busWidth > 1 ? 5 : 3);
+		drawSection(g, routePoints.get(i), routePoints.get(i + 1));
 	    if (currents != null) {
 		current = 0;
 		for (int i = 0; i < currents.length; i++)
