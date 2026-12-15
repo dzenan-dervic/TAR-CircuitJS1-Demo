@@ -1634,7 +1634,12 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const r=t.getBoundingClientRect(),b=ctx.dom.board.getBoundingClientRect(),module=t.closest('.module');
     let y=(r.top+r.height/2-b.top)/ctx.state.scale;
     if(module.classList.contains('terminal-v2'))y=t.dataset.direction==='top'?(r.top-b.top)/ctx.state.scale+1:(r.bottom-b.top)/ctx.state.scale-1;
-    return{x:(r.left+r.width/2-b.left)/ctx.state.scale,y,d:t.dataset.direction,id:module.dataset.id};
+    const p={x:(r.left+r.width/2-b.left)/ctx.state.scale,y,d:t.dataset.direction,id:module.dataset.id};
+    if(module.classList.contains('acmotor')&&/\.[UVW]2$/.test(key)){
+      const rating=module.querySelector('.ac-rating').getBoundingClientRect();
+      p.sideEntry={key,top:(rating.bottom-b.top)/ctx.state.scale+5,bottom:y-12};
+    }
+    return p;
   }
   function localPoint(e){const b=ctx.dom.board.getBoundingClientRect();return{x:(e.clientX-b.left)/ctx.state.scale,y:(e.clientY-b.top)/ctx.state.scale,d:'free'};}
   function wireSource(){return ctx.state.gesture?.kind==='wire'?(ctx.state.gesture.moved?ctx.state.gesture.key:ctx.state.pending||ctx.state.gesture.key):ctx.state.pending;}
@@ -1806,18 +1811,89 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     }
     return points;
   }
+  function motorLeadSides(p,box){
+    const center=(box.l+box.r)/2;
+    const assignments=new Map();
+    const counts=[0,0];
+    for(const wire of ctx.state.wires){
+      if(wire.a!==p.sideEntry.key&&wire.b!==p.sideEntry.key)continue;
+      const peerKey=wire.a===p.sideEntry.key?wire.b:wire.a;
+      const peer=ctx.services.editor.point(peerKey);
+      const preferred=peer&&peer.x>=center?1:0;
+      const side=counts[0]===counts[1]?preferred:(counts[0]<counts[1]?0:1);
+      counts[side]++;
+      assignments.set(wire,side);
+    }
+    return assignments;
+  }
+  function motorSideLead(p,peer,w,box,side,assignments){
+    const channel=p.sideEntry;
+    if(channel.bottom<channel.top)return [];
+    const winding=channel.key.split('.').at(-1);
+    const order=(side===0?['U2','V2','W2']:['W2','V2','U2']).indexOf(winding);
+    const sameSide=[...assignments].filter(([,chosen])=>chosen===side).map(([wire])=>wire);
+    const slot=Math.max(0,sameSide.indexOf(w));
+    // The short left/right paths can share a height. The long paths cross the whole bank and get separate lanes.
+    const lane=order===2?(side===0?3:2):order;
+    const stagger=sameSide.length>1?(slot/(sameSide.length-1)-.5)*.4:0;
+    const y=channel.bottom-(channel.bottom-channel.top)/3*Math.max(0,Math.min(3,lane+stagger));
+    const x=p.x+(side===0?-5:5);
+    const offset=22+order*15+slot*8;
+    const outside=side===0?box.l-offset:box.r+offset;
+    const lead=[[x,y],[outside,y]];
+    // Set a separate vertical take-off beyond the housing whenever space allows.
+    const turnY=y+(peer.y<y?-1:1)*26;
+    const routes=[[...lead,[outside,turnY]],lead];
+    const comesFromOtherSide=side===0?peer.x>box.r:peer.x<box.l;
+    if(comesFromOtherSide){
+      const offsetY=38+order*13+slot*8;
+      const bypassY=peer.y<(box.t+box.b)/2?box.t-offsetY:box.b+offsetY;
+      const farSide=side===0?box.r+22:box.l-22;
+      routes.unshift([...lead,[outside,bypassY],[farSide,bypassY]]);
+    }
+    return routes;
+  }
+  function leadOptions(p,peer,w,key,boxes){
+    const box=boxes.find(r=>r.id===p.id);
+    if(p.sideEntry&&box){
+      const assignments=motorLeadSides(p,box);
+      const side=assignments.get(w)??(peer.x<(box.l+box.r)/2?0:1);
+      return [side,1-side].flatMap(choice=>motorSideLead(p,peer,w,box,choice,assignments));
+    }
+    const exit=ctx.services.editor.exitPoint(p,w?ctx.services.editor.jogOf(w,key):0,boxes);
+    return [[[exit.x,exit.y]]];
+  }
+  function reversesLead(lead,route){
+    if(lead.length<3||route.length<2)return false;
+    const turn=lead.at(-1),start=lead.at(-2),next=route[1];
+    return (turn[0]-start[0])*(next[0]-turn[0])+(turn[1]-start[1])*(next[1]-turn[1])<0;
+  }
   function routePoints(a,b,w,boxes){
     if(ctx.services.editor.validWireRoute(w?.route,a,b,boxes))return w.route.map(p=>[...p]);
-    const first=ctx.services.editor.exitPoint(a,w?ctx.services.editor.jogOf(w,w.a):0,boxes),last=ctx.services.editor.exitPoint(b,w?ctx.services.editor.jogOf(w,w.b):0,boxes);
-    const route=ctx.services.editor.routeBetween(first,last,boxes,18);
-    const points=route.length?ctx.services.editor.tidyPoints([[a.x,a.y],...route,[b.x,b.y]]):[];
-    return ctx.services.editor.terminalExitClear(points,a,b,boxes)&&ctx.services.editor.routeClear(points,boxes,a.id,b.id)?points:[];
+    const startOptions=leadOptions(a,b,w,w?.a,boxes),endOptions=leadOptions(b,a,w,w?.b,boxes);
+    for(const start of startOptions)for(const end of endOptions){
+      const [x,y]=start.at(-1),[u,v]=end.at(-1);
+      const route=ctx.services.editor.routeBetween({x,y},{x:u,y:v},boxes,18);
+      if(!route.length||reversesLead(start,route)||reversesLead(end,[...route].reverse()))continue;
+      const points=ctx.services.editor.tidyPoints([[a.x,a.y],...start.slice(0,-1),...route,...end.slice(0,-1).reverse(),[b.x,b.y]]);
+      if(wireClear(points,a,b,boxes))return points;
+    }
+    return [];
+  }
+  function wireClear(points,a,b,boxes){
+    return ctx.services.editor.terminalExitClear(points,a,b,boxes)
+      &&ctx.services.editor.routeClear(points,boxes,a.id,b.id,a.sideEntry?2:1,b.sideEntry?2:1);
   }
   function terminalExitClear(points,a,b,boxes){
     if(points.length<2)return false;
     // Im Gehäuse ist nur der direkte Zugang von der Anschlussseite erlaubt.
-    return [[a,points[1]],[b,points.at(-2)]].every(([terminal,outer])=>{
+    return [[a,points[1],points[2]],[b,points.at(-2),points.at(-3)]].every(([terminal,outer,side])=>{
       const r=boxes.find(r=>r.id===terminal.id);if(!r)return true;
+      if(terminal.sideEntry){
+        const {top,bottom}=terminal.sideEntry;
+        return !!side&&outer[1]>=top-.5&&outer[1]<=bottom+.5&&Math.abs(outer[0]-terminal.x)<=6.5
+          &&Math.abs(side[1]-outer[1])<.5&&(side[0]<=r.l||side[0]>=r.r);
+      }
       if(terminal.d==='left')return outer[0]<=r.l&&outer[0]<terminal.x;
       if(terminal.d==='right')return outer[0]>=r.r&&outer[0]>terminal.x;
       if(terminal.d==='top')return outer[1]<=r.t&&outer[1]<terminal.y;
@@ -1829,9 +1905,9 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(!points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=8&&p[0]<=ctx.config.BOARD_W-8&&p[1]>=8&&p[1]<=ctx.config.BOARD_H-8))return false;
     if(Math.hypot(points[0][0]-a.x,points[0][1]-a.y)>.5||Math.hypot(points.at(-1)[0]-b.x,points.at(-1)[1]-b.y)>.5)return false;
     // Nur kurze, nach außen aufgefächerte Klemmenausgänge dürfen schräg sein.
-    const fan=(terminal,p)=>{const r=boxes.find(r=>r.id===terminal.id);if(!r||points.length<4)return false;const horizontal=terminal.d==='left'||terminal.d==='right',lateral=Math.abs((horizontal?p[1]-terminal.y:p[0]-terminal.x));const max=24+ctx.state.wires.filter(w=>w.a?.startsWith(terminal.id+'.')||w.b?.startsWith(terminal.id+'.')).length*14;return lateral<=max&&(terminal.d==='top'?p[1]<=r.t:terminal.d==='left'?p[0]<=r.l:terminal.d==='right'?p[0]>=r.r:p[1]>=r.b);};
+    const fan=(terminal,p)=>{if(terminal.sideEntry)return Math.abs(terminal.x-p[0])<=6.5;const r=boxes.find(r=>r.id===terminal.id);if(!r||points.length<4)return false;const horizontal=terminal.d==='left'||terminal.d==='right',lateral=Math.abs((horizontal?p[1]-terminal.y:p[0]-terminal.x));const max=24+ctx.state.wires.filter(w=>w.a?.startsWith(terminal.id+'.')||w.b?.startsWith(terminal.id+'.')).length*14;return lateral<=max&&(terminal.d==='top'?p[1]<=r.t:terminal.d==='left'?p[0]<=r.l:terminal.d==='right'?p[0]>=r.r:p[1]>=r.b);};
     if(points.slice(1).some((p,i)=>Math.abs(p[0]-points[i][0])>.5&&Math.abs(p[1]-points[i][1])>.5&&!(i===0&&fan(a,p))&&!(i===points.length-2&&fan(b,points[i]))))return false;
-    return ctx.services.editor.terminalExitClear(points,a,b,boxes)&&ctx.services.editor.routeClear(points,boxes,a.id,b.id);
+    return wireClear(points,a,b,boxes);
   }
   function wireSegments(points){
     const segments=[];
@@ -1916,11 +1992,11 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       ctx.dom.svg.append(grip);
     }
   }
-  function routeClear(points,boxes,sourceId,targetId){
+  function routeClear(points,boxes,sourceId,targetId,sourceLead=1,targetLead=1){
     return points.length>1&&!points.slice(1).some((p,i)=>boxes.some(r=>{
       const a=points[i],inside=q=>q[0]>r.l&&q[0]<r.r&&q[1]>r.t&&q[1]<r.b;
       const source=sourceId?r.id===sourceId:inside(points[0]),target=targetId?r.id===targetId:inside(points.at(-1));
-      if(i===0&&source||i===points.length-2&&target)return false;
+      if(i<sourceLead&&source||i>=points.length-1-targetLead&&target)return false;
       let enter=0,leave=1;
       for(const [axis,low,high] of [[0,r.l,r.r],[1,r.t,r.b]]){
         const delta=p[axis]-a[axis];
@@ -2084,7 +2160,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
         else blocked.push(w.a+' – '+w.b);
       }
     });
-    ctx.services.editor.spreadBundles(routed.filter(r=>r.pts&&!ctx.services.editor.validWireRoute(r.w.route,r.a,r.b,boxes)&&!(ctx.state.gesture?.kind==='wire-route'&&ctx.state.gesture.w===r.w&&ctx.state.gesture.preview)).map(r=>r.pts),boxes);
+    ctx.services.editor.spreadBundles(routed.filter(r=>r.pts&&!r.a.sideEntry&&!r.b.sideEntry&&!ctx.services.editor.validWireRoute(r.w.route,r.a,r.b,boxes)&&!(ctx.state.gesture?.kind==='wire-route'&&ctx.state.gesture.w===r.w&&ctx.state.gesture.preview)).map(r=>r.pts),boxes);
     routed.forEach(r=>{
       if(r.pts&&!ctx.services.editor.terminalExitClear(r.pts,r.a,r.b,boxes))r.pts=ctx.services.editor.routePoints(r.a,r.b,r.w,boxes);
       if(r.pts)r.pts=ctx.services.editor.tidyPoints(r.pts);
