@@ -273,6 +273,31 @@ html.mode-aufbau .board-viewport{box-shadow:inset 0 0 0 3px #8a93854d}
 html.mode-betrieb .board-viewport{box-shadow:inset 0 0 0 3px #15855673}
 html.mode-aufbau .supply-display{color:#8d978c}
 html.mode-betrieb .supply-display{color:#c8f5b4}
+
+/* Versorgungsmodule: gestuftes DIN-Schienen-Gehäuse mit Betriebsanzeige. */
+:is(.psu,.mains) .face{background:linear-gradient(100deg,#474d4e,#666c6c 48%,#434a4b);color:#eaece4;border-color:#353d3c;box-shadow:inset 1px 2px #89918d,3px 5px 5px #34412f55}
+:is(.psu,.mains) .face:before{border-color:#30393a;inset:5px 4px;box-shadow:inset 0 1px #8a939166}
+.psu-case-vents{position:absolute;top:10px;left:11px;right:11px;height:10px;background:repeating-linear-gradient(90deg,#22292a 0 7px,#727978 7px 11px);border:1px solid #444d4d;box-shadow:inset 0 2px 3px #151b1c88}
+.psu-case-step{position:absolute;top:25px;left:7px;right:7px;height:26px;background:linear-gradient(#727977,#454d4e 38%,#3d4445 90%);border-top:1px solid #8a9391;border-bottom:4px solid #303838;box-shadow:0 2px 3px #1d272760}
+.psu-case-step .psu-case-vents{top:6px;left:7px;right:7px;height:9px}
+.psu-nameplate{position:absolute;top:56px;left:12px;right:12px;bottom:74px;padding:8px 8px 6px;border:1px solid #929b96;border-radius:2px;background:linear-gradient(115deg,#3b4244,#53595b);box-shadow:0 2px 2px #18202090;color:#f0f0e8}
+:is(.psu,.mains) .psu-brand{position:static;color:#d9ded5;font-size:8px;font-weight:700;letter-spacing:.35px;white-space:nowrap;line-height:1.25}
+.psu-nominal{font-size:23px;font-weight:700;letter-spacing:-.7px;line-height:1.15;margin:6px 0 5px}
+.psu-output{display:flex;align-items:center;justify-content:space-between;gap:4px;border-top:1px solid #aeb8af55;padding-top:5px;font-size:10px;color:#d1d6cd}
+:is(.psu,.mains) .supply-display{position:static;padding:0;border:0;background:none;color:inherit;font:600 12px Consolas,monospace;white-space:nowrap}
+:is(.psu,.mains) .supply-display small{font-size:9px}
+.psu-status{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:10px;line-height:1.1}
+.psu-led{width:7px;height:7px;flex:none;border-radius:50%;background:#607269;box-shadow:0 0 0 1px #26332e,inset 0 1px 2px #0006}
+:is(.psu,.mains).supply-active .psu-led{background:#48f68a;box-shadow:0 0 5px #48f68a90,0 0 0 1px #234d32}
+:is(.psu,.mains) .aux-bank{background:#303a3b;border:1px solid #242c2d;border-radius:3px;padding:4px 0;bottom:9px;box-shadow:inset 0 1px 3px #162323;color:#f0f0e8}
+.psu .term[data-key$=".+24"]{box-shadow:0 0 0 1px #c46d56,0 1px 0 #899186,inset 0 2px 3px #101813}
+.psu .term[data-key$=".0V"]{box-shadow:0 0 0 1px #6291ac,0 1px 0 #899186,inset 0 2px 3px #101813}
+.mains .psu-brand{font-size:10px}
+.mains .psu-nominal{font-size:27px;margin:6px 0 4px}
+.mains-network{font-size:10px;color:#c7cec5;margin-bottom:8px}
+.mains .psu-output{gap:6px;padding-top:7px;white-space:nowrap;align-items:center;font-size:10px}
+.mains .supply-ln{position:static;color:inherit;font:600 11px Consolas,monospace}
+.mains .psu-status{margin:0;font-size:10px}
 .simulation-controls{gap:8px}
 .simulation-controls .sim-state:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:#8a9385;vertical-align:middle}
 html.mode-betrieb .simulation-controls .sim-state:before{background:#158556;box-shadow:0 0 0 3px #15855633}

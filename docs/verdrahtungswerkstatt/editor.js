@@ -341,6 +341,17 @@ export function createEditor(ctx) {
     const sub=m.el.querySelector('.handle-sub');
     if(sub){sub.textContent=ctx.services.editor.moduleSubtitle(m);sub.title=sub.textContent;sub.hidden=!sub.textContent;}
   }
+  function paintSupplyFace(m,voltage){
+    if(!m.el)return;
+    const active=Number.isFinite(voltage)&&voltage>0;
+    m.el.classList.toggle('supply-active',active);
+    const display=m.el.querySelector('.supply-display');
+    if(display)display.innerHTML=ctx.services.editor.fmtV(voltage)+' <small>V</small>';
+    const ln=m.el.querySelector('.supply-ln');
+    if(ln)ln.textContent=ctx.services.editor.fmtV(voltage/Math.sqrt(3))+' V';
+    const status=m.el.querySelector('.psu-status-label');
+    if(status)status.textContent=active?'Betrieb':'Aus';
+  }
   function paintDeviceFace(m){
     ctx.services.editor.defaultNom(m);
     ctx.services.editor.paintHandle(m);
@@ -391,12 +402,7 @@ export function createEditor(ctx) {
       const push=m.el.querySelector('.push');
       if(push){push.textContent=mark;push.setAttribute('aria-label',m.latching?'Schalter '+m.id+' '+(m.pressed?'ausschalten':'einschalten'):m.id+' Taster '+name+' gedrückt halten');}
     }
-    if(m.type==='psu'||m.type==='mains'){
-      const disp=m.el&&m.el.querySelector('.supply-display');
-      if(disp)disp.innerHTML=(ctx.state.powered?ctx.services.editor.fmtV(m.voltage):'0.0')+' <small>V</small>';
-      const ln=m.el&&m.el.querySelector('.supply-ln');
-      if(ln)ln.textContent=m.type==='mains'?(ctx.state.powered?('U_LN '+ctx.services.editor.fmtV(m.voltage/Math.sqrt(3))+' V · 50 Hz'):'Aus'):'';
-    }
+    if(m.type==='psu'||m.type==='mains')ctx.services.editor.paintSupplyFace(m,ctx.state.powered?m.voltage:0);
     if(m.type==='contactor'){
       const mark=m.el&&m.el.querySelector('.coil-mark');
       if(mark)mark.textContent='DC '+(m.nomV||24)+' V';
@@ -777,10 +783,10 @@ export function createEditor(ctx) {
     }
     if(m.type==='mains'){
       const pins=[['L1','L1','phase-l1'],['L2','L2','phase-l2'],['L3','L3','phase-l3'],['N','N','phase-n'],['PE','PE','phase-pe']];
-      return `<div class="psu-brand">400 V 3~</div><div class="supply-name">Drehstrom-Einspeisung</div><div class="supply-display">${ctx.services.editor.fmtV(m.voltage)} <small>V</small></div><div class="supply-ln">U_LN ${ctx.services.editor.fmtV(m.voltage/Math.sqrt(3))} V · 50 Hz</div><div class="supply-vents"></div><div class="aux-bank">${pins.map(([n,l,c])=>ctx.services.editor.terminal(m,n,l,'bottom',c)).join('')}</div>`;
+      return `<div class="psu-case-vents" aria-hidden="true"></div><div class="psu-case-step" aria-hidden="true"><div class="psu-case-vents"></div></div><div class="psu-nameplate"><div class="psu-brand">DREHSTROM-EINSPEISUNG</div><div class="psu-nominal">${m.voltage} V 3~</div><div class="mains-network">50 Hz · TN-Netz</div><div class="psu-output"><span>L–L <span class="supply-display">0.0 <small>V</small></span></span><span>L–N <span class="supply-ln">0.0 V</span></span><span class="psu-status"><i class="psu-led" aria-hidden="true"></i><span class="psu-status-label">Aus</span></span></div></div><div class="aux-bank">${pins.map(([n,l,c])=>ctx.services.editor.terminal(m,n,l,'bottom',c)).join('')}</div>`;
     }
     const bank=`<div class="aux-bank">${(m.type==='psu'?[['+24','+24 V'],['0V','0 V']]:m.type==='motor'?[['+','+'],['−','−']]:[]).map(([n,l])=>ctx.services.editor.terminal(m,n,l,'bottom')).join('')}</div>`;
-    if(m.type==='psu')return `<div class="psu-brand">DC POWER</div><div class="supply-name">Steuerspannungsversorgung</div><div class="supply-display">${ctx.services.editor.fmtV(m.voltage)} <small>V</small></div><div class="supply-vents"></div>${bank}`;
+    if(m.type==='psu')return `<div class="psu-case-vents" aria-hidden="true"></div><div class="psu-case-step" aria-hidden="true"><div class="psu-case-vents"></div></div><div class="psu-nameplate"><div class="psu-brand">HUTSCHIENENNETZTEIL</div><div class="psu-nominal">${m.voltage} V ⎓</div><div class="psu-output"><span>Ausgang</span><span class="supply-display">0.0 <small>V</small></span></div><div class="psu-status"><i class="psu-led" aria-hidden="true"></i><span class="psu-status-label">Aus</span></div></div>${bank}`;
     if(m.type==='motor')return `<div class="motor-housing"><div class="fan"></div></div>${bank}`;
     if(m.type==='emergency')return `<span class="case-screw" aria-hidden="true"></span><span class="case-screw right" aria-hidden="true"></span><span class="emergency-title">NOT-AUS</span><button class="push" aria-label="${m.id} Not-Aus betätigen" aria-pressed="${!!m.latched}">↻</button><button class="emergency-unlock" type="button" ${m.latched?'':'disabled'}>↻ Entriegeln</button><div class="taster-deck"><i class="mech-dash" aria-hidden="true"></i><div class="contact-row">${ctx.services.editor.terminal(m,'21','21 NC','left')}${ctx.services.editor.dinNc()}${ctx.services.editor.terminal(m,'22','22 NC','right')}</div><div class="contact-row">${ctx.services.editor.terminal(m,'13','13 NO','left')}${ctx.services.editor.dinNo()}${ctx.services.editor.terminal(m,'14','14 NO','right')}</div></div>`;
     const p=ctx.services.editor.lampTag(m);
@@ -2830,16 +2836,12 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       if(m.type==='psu'){
         const snapPsu=(snap.supplies||{})[m.id]||{};
         const shown=ctx.state.powered?(Number.isFinite(snapPsu.voltage)?snapPsu.voltage:m.voltage):0;
-        const disp=m.el.querySelector('.supply-display');
-        if(disp)disp.innerHTML=ctx.services.editor.fmtV(shown)+' <small>V</small>';
+        ctx.services.editor.paintSupplyFace(m,shown);
         if(label)label.textContent=ctx.state.powered?(snap.running?'Eingeschaltet':'Bereit'):'Aus';
       }
       if(m.type==='mains'){
         const shown=ctx.state.powered?m.voltage:0;
-        const disp=m.el.querySelector('.supply-display');
-        if(disp)disp.innerHTML=ctx.services.editor.fmtV(shown)+' <small>V</small>';
-        const ln=m.el.querySelector('.supply-ln');
-        if(ln)ln.textContent=ctx.state.powered?('U_LN '+ctx.services.editor.fmtV(m.voltage/Math.sqrt(3))+' V · 50 Hz'):'Aus';
+        ctx.services.editor.paintSupplyFace(m,shown);
         if(label)label.textContent=ctx.state.powered?(snap.running?'3~ 50 Hz':'Bereit'):'Aus';
       }
       if(m.type==='start'||m.type==='stop'||m.type==='emergency'){
@@ -3110,6 +3112,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     badgeTone,
     paintHandle,
     paintDeviceFace,
+    paintSupplyFace,
     say,
     terminal,
     lampTag,

@@ -87,6 +87,7 @@ export function createSimulation(ctx) {
       if(m.type==='motor'||m.type==='lineardrive'||m.type==='acmotor'){m.el.classList.remove('running','reverse');if(label)label.textContent='Wartet auf Engine';}
       if(ctx.services.editor.isLight(m)){m.el.classList.remove('lit');if(label)label.textContent='Wartet auf Engine';}
       if(m.type==='lineardrive')ctx.services.editor.paintDrive(m,null);
+      if(m.type==='psu'||m.type==='mains')ctx.services.editor.paintSupplyFace(m,0);
       if((m.type==='psu'||m.type==='mains')&&label)label.textContent='Wartet auf Engine';
       if((m.type==='start'||m.type==='stop'||m.type==='emergency')&&label)label.textContent=m.pressed?'NO zu · NC auf':'NO auf · NC zu';
     });
