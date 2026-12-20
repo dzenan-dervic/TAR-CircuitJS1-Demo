@@ -1,0 +1,84 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Tor · elektrische Prüfungen</title>
+<h1>Torsteuerung: Prüfung im CircuitJS-Solver</h1><button id="run">Prüfungen starten</button><pre id="results" role="status">Bereit</pre>
+<iframe id="sim" title="Elektrische Prüfschaltung" style="width:100%;height:700px" src="../circuitjs.html?startCircuit=egt-tor-real-beispiel.txt&amp;running=true&amp;lang=de&amp;IECGates=true"></iframe>
+<script>
+'use strict';
+const report=document.getElementById('results'),frame=document.getElementById('sim');let api,base,unwired,passed=0,failed=0;
+const pause=ms=>new Promise(r=>setTimeout(r,ms)),snapshot=()=>api.tor.readSnapshot(),device=id=>snapshot().devices[id];
+const assert=(ok,text)=>{if(!ok)throw Error(text)};
+async function wait(fn,label){const end=Date.now()+25000;while(Date.now()<end){if(fn())return;await pause(40)}throw Error('Zeitlimit '+label+' '+JSON.stringify(snapshot()));}
+async function advance(t){const start=api.getTime();await wait(()=>api.getTime()>=start+t,'Simulation '+t)}
+function process(position=0,obstacle=false,edge=false){api.tor.setProcessState({position,obstacle,edge})}
+async function load(text=base){api.importCircuit(text.replace('10.20027730826997','1000'),false);api.workbench.setRealtime(true);api.setSimRunning(true);process();snapshot();await advance(.15)}
+async function press(id){api.tor.setDeviceAction('button:'+id,'press');await advance(.12);api.tor.setDeviceAction('button:'+id,'release');await advance(.3)}
+function remove(text,line){assert(text.split('\n').includes(line),'Leitung nicht gefunden: '+line);return text.split('\n').filter(l=>l!==line).join('\n')}
+async function test(name,fn){try{await fn();passed++;report.textContent+='\nPASS '+name}catch(e){failed++;report.textContent+='\nFAIL '+name+': '+e.message}report.dataset.passed=passed;report.dataset.failed=failed}
+document.getElementById('run').onclick=async()=>{
+ document.getElementById('run').disabled=true;report.textContent='Prüfungen laufen …';
+ try{
+  await wait(()=>{api=frame.contentWindow.CircuitJS1;return api&&api.tor},'API');
+  [base,unwired]=await Promise.all(['beispiel','uebung'].map(async n=>(await(await fetch('../circuits/egt-tor-real-'+n+'.txt')).text()).replace(/\r/g,'')));
+  await test('Unverdrahtete Übung: Kontakt bewegt sich, keine Eingangsversorgung',async()=>{
+   await load(unwired);api.tor.setDeviceAction('button:S4','press');await advance(.1);const s=snapshot();assert(!s.errors.length,'Zuordnungen: '+s.errors);
+   assert(device('button:S4').closed,'Taster geschlossen');assert(!device('sps:A1').supplied&&!device('sps:A1').inputs.some(Boolean)&&!device('sps:A1').outputs.some(Boolean),'Keine künstlichen Signale');
+  });
+  await test('Beispiel: SPS, Lichtschranke und elektrische Eingänge',async()=>{
+   await load();const s=snapshot();assert(!s.errors.length,'Zuordnungen: '+s.errors);assert(device('sps:A1').run,'SPS RUN');
+   assert(device('sensor:B1').supplied&&device('sensor:B1').closed,'Lichtschranke versorgt');
+   assert(JSON.stringify(device('sps:A1').inputs)==='[false,false,true,false,true,true,true,true]','I: '+device('sps:A1').inputs);
+   assert(!device('sps:A1').outputs[0]&&!device('sps:A1').outputs[1],'Start zurückgesetzt');
+  });
+  await test('Alte Kennzeichen und SPS-Operanden bleiben lauffähig',async()=>{
+   const legacy=base.replaceAll('-G1','U1').replaceAll('-B3','S1').replaceAll('-B4','S2').replaceAll('-K1','A1').replaceAll('-P7','H1');
+   await load(legacy);assert(!snapshot().errors.length,'Alte Zuordnungen');
+   await press('S4');assert(device('coil:Q1').energized,'Alte SPS-Operanden schalten AUF');
+   const saved=api.exportCircuit();await load(saved);
+   assert(!snapshot().errors.length&&device('sensor:B1').supplied,'Datei nach XML-Rundlauf');
+  });
+  await test('AUF: reale Spule, Kontakte und positiver Motorlauf',async()=>{await press('S4');assert(device('sps:A1').outputs[0],'A1.Q1');assert(device('coil:Q1').energized&&device('contacts:Q1').closed,'Q1 angezogen');assert(device('motor:M1').running&&device('motor:M1').direction>0,'Motor: '+JSON.stringify(device('motor:M1')));});
+  await test('Oberer Endschalter stoppt AUF',async()=>{process(100);await advance(.2);assert(device('sensor:S1').closed&&device('sps:A1').inputs[3],'S1 / I4');assert(!device('coil:Q1').energized,'AUF aus');assert(device('lamp:P6').on,'Grüne Ampel elektrisch');});
+  await test('ZU: reale Spule und umgekehrte Phasenfolge',async()=>{await press('S5');assert(device('coil:Q2').energized&&!device('coil:Q1').energized,'Q2 angezogen');assert(device('motor:M1').running&&device('motor:M1').direction<0,'Linkslauf: '+JSON.stringify(device('motor:M1')));});
+  await test('Lichtschranke unterbrochen stoppt ZU',async()=>{process(50,true);await advance(.2);assert(!device('sensor:B1').closed&&!device('sps:A1').inputs[5],'B1 / I6');assert(!device('coil:Q2').energized,'ZU aus');assert(device('lamp:P4').on&&device('horn:H1').on,'Störlasten elektrisch');process(50);await advance(.2);assert(!device('sps:A1').outputs[1],'Kein Wiederanlauf');});
+  await test('Sicherheitsleiste unterbricht I7 und stoppt ZU',async()=>{await press('S5');process(50,false,true);await advance(.2);assert(!device('sensor:B2').closed&&!device('sps:A1').inputs[6]&&!device('coil:Q2').energized,'B2 / I7 / Q2');});
+  await test('STOP ist realer Öffner / Ruhestellung liefert I3',async()=>{process(50);await press('S4');api.tor.setDeviceAction('button:S6','press');await advance(.15);assert(!device('button:S6').closed&&!device('sps:A1').inputs[2]&&!device('sps:A1').outputs[0],'STOP');api.tor.setDeviceAction('button:S6','release');await advance(.15);assert(device('sps:A1').inputs[2]&&!device('sps:A1').outputs[0],'Kein Wiederanlauf');});
+  await test('Not-Aus: Kontakt rastet / Entriegeln startet nicht',async()=>{await press('S4');api.tor.setDeviceAction('estop:S0','press');await advance(.2);assert(device('estop:S0').pressed&&!device('sps:A1').inputs[7]&&!device('coil:Q1').energized,'Not-Aus');api.tor.setDeviceAction('estop:S0','release');await advance(.15);assert(!device('sps:A1').outputs[0],'Wiederanlauf verhindert');});
+  await test('Motorschutz: Leistungskreis und Spulenkreis öffnen, kein Wiederanlauf',async()=>{await press('S4');api.tor.setDeviceAction('protection:F1','trip');await advance(.2);assert(!device('protection:F1').closed&&!device('protectionContact:F1').closed&&!device('coil:Q1').energized&&!device('motor:M1').running,'F1 echte Wirkung');api.tor.setDeviceAction('protection:F1','reset');await advance(.15);assert(device('protection:F1').closed&&!device('sps:A1').outputs[0]&&!device('coil:Q1').energized,'F1 reset ohne Wiederanlauf');});
+  await test('Unterer Endschalter beendet ZU',async()=>{await load();process(50);await advance(.1);await press('S5');process(0);await advance(.15);assert(device('sensor:S2').closed&&device('sps:A1').inputs[4]&&!device('coil:Q2').energized,'S2 / I5');});
+  await test('Lichtschranke ohne N bleibt spannungslos / I6 AUS',async()=>{await load(remove(base,'207 1024 1216 992 1216 4 NET_N'));assert(!device('sensor:B1').supplied&&!device('sensor:B1').closed&&!device('sps:A1').inputs[5],'Versorgung real erforderlich');process(50);await press('S5');assert(!device('sps:A1').outputs[1],'ZU nicht freigegeben');});
+  await test('Tasterleitung unterbrochen: Kontakt geschlossen, I1 AUS',async()=>{await load(remove(base,'440 576 1232 576 1472 0 0 L1 #8B4513'));api.tor.setDeviceAction('button:S4','press');await advance(.15);assert(device('button:S4').closed&&!device('sps:A1').inputs[0],'Keine Ersatzsteuerung');});
+  await test('Spulenleitung unterbrochen: A1.Q1 EIN, Q1 abgefallen',async()=>{await load(remove(base,'440 240 2208 240 2272 0 0 L1 #8B4513'));await press('S4');assert(device('sps:A1').outputs[0]&&!device('coil:Q1').energized&&!device('motor:M1').running,'Spulenkreis');});
+  await test('Motorphase unterbrochen: Schütz angezogen, Motor steht',async()=>{await load(remove(base,'440 672 544 672 640 0 0 L1 #8B4513'));await press('S4');assert(device('coil:Q1').energized&&!device('motor:M1').running,'Motorphase');});
+  await test('Sternbrücke fehlt: keine gültige Motorversorgung',async()=>{await load(remove(base,'440 736 784 736 864 0 0 L1 #8B4513'));await press('S4');assert(device('coil:Q1').energized&&!device('motor:M1').running,'Sternpunkt');});
+  await test('Handtest Endschalter und automatische Rücknahme',async()=>{await load();api.tor.setDeviceAction('sensor:S1','closed');process(0);assert(device('sensor:S1').handTest&&device('sensor:S1').closed,'Handtest');api.tor.setDeviceAction('sensor:S1','auto');process(0);assert(!device('sensor:S1').handTest&&!device('sensor:S1').closed,'Automatisch');});
+  await test('Endschalter-Hysterese verhindert Flattern an beiden Endlagen',async()=>{
+   await load();process(99.5);assert(device('sensor:S1').closed,'S1 schaltet bei 99,5');process(99);assert(device('sensor:S1').closed,'S1 hält bei 99');process(98.5);assert(!device('sensor:S1').closed,'S1 löst bei 98,5');
+   process(.5);assert(device('sensor:S2').closed,'S2 schaltet bei 0,5');process(1);assert(device('sensor:S2').closed,'S2 hält bei 1');process(1.5);assert(!device('sensor:S2').closed,'S2 löst bei 1,5');
+  });
+  await test('Handtest der Lichtschranke ersetzt keine fehlende Versorgung',async()=>{
+   await load(remove(base,'207 1024 1216 992 1216 4 NET_N'));api.tor.setDeviceAction('sensor:B1','closed');process(50);await advance(.1);
+   assert(device('sensor:B1').handTest&&device('sensor:B1').requestedClosed,'Erzwungene Stellung gespeichert');
+   assert(!device('sensor:B1').supplied&&!device('sensor:B1').closed&&!device('sps:A1').inputs[5],'Unversorgtes Relais bleibt offen');
+  });
+  await test('Doppelte Kennzeichnung meldet Fehler und verhindert Ersatzaktion',async()=>{await load(base+'\n487 1800 1104 1848 1168 1 3 4 S1 Oben 0 99.5 1 false false');assert(snapshot().errors.some(e=>e.includes('sensor:S1'))&&!device('sensor:S1').present,'Doppelte Zuordnung');assert(!api.tor.setDeviceAction('sensor:S1','open'),'Keine Ersatzaktion');});
+  await test('XML speichern/laden erhält neue Typen und Handtest',async()=>{await load();api.tor.setDeviceAction('sensor:B2','open');const saved=api.exportCircuit();assert(saved.includes('EGTTorSensor')&&saved.includes('EGTLichtschranke'),'Neue XML-Typen');await load(saved);assert(device('sensor:B2').handTest&&!device('sensor:B2').closed&&device('sensor:B1').supplied,'Roundtrip');});
+  await test('SPS ohne Versorgungsleitung: keine wirksamen Ausgänge',async()=>{await load(remove(base,'440 480 1440 480 1472 0 0 L1 #8B4513'));await press('S4');assert(!device('sps:A1').supplied&&!device('sps:A1').outputs.some(Boolean)&&!device('coil:Q1').energized,'SPS spannungslos');});
+  await test('SPS-Spannungsausfall setzt Fahranforderung zurück',async()=>{
+   let text=remove(base,'440 480 1440 480 1472 0 0 L1 #8B4513');
+   text+='\n444 320 1392 384 1456 0 0 false 64 64 S9 Versorgung\nw 480 1440 352 1376 0\nw 352 1472 480 1472 0';
+   await load(text);await press('S4');assert(device('sps:A1').outputs[0],'AUF vorher EIN');
+   api.tor.setDeviceAction('selector:S9','off');await advance(.2);assert(!device('sps:A1').run,'SPS ohne Versorgung');
+   api.tor.setDeviceAction('selector:S9','on');await advance(.2);assert(device('sps:A1').run&&!device('sps:A1').outputs[0]&&!device('coil:Q1').energized,'Kein Wiederanlauf');
+  });
+  await test('Lichtschrankenleitung fehlt: versorgtes Relais geschlossen, I6 AUS',async()=>{await load(remove(base,'440 816 1352 816 1472 0 0 L1 #8B4513'));assert(device('sensor:B1').supplied&&device('sensor:B1').closed&&!device('sps:A1').inputs[5],'Relaisstellung getrennt vom Eingangssignal');});
+  await test('Unterbrochene Lampen- und Hupenanschlüsse bleiben AUS',async()=>{
+   let text=remove(base,'207 592 2336 560 2336 4 NET_N');text=remove(text,'440 752 2464 752 2496 0 0 L1 #8B4513');await load(text);await press('S4');assert(device('sps:A1').outputs[2]&&!device('lamp:P3').on,'Lampe unterbrochen');
+   process(50,true);await advance(.2);assert(device('sps:A1').outputs[3]&&!device('horn:H1').on&&device('lamp:P4').on,'Hupe unterbrochen, Störlampe versorgt');
+  });
+  await test('Beide Richtungstaster gleichzeitig: keine gleichzeitige Schützfreigabe',async()=>{await load();process(50);api.tor.setDeviceAction('button:S4','press');api.tor.setDeviceAction('button:S5','press');await advance(.2);assert(!device('sps:A1').outputs[0]&&!device('sps:A1').outputs[1],'FUP sperrt widersprüchliche Befehle');api.tor.setDeviceAction('button:S4','release');api.tor.setDeviceAction('button:S5','release');await advance(.3);});
+  await test('Bisheriges Geber-Beispiel bleibt ladbar',async()=>{const old=await(await fetch('../circuits/egt-tor-beispiel.txt')).text();await load(old);assert(api.getElements().length>50,'Vorhandene Bauteile weiterhin ladbar');});
+  await test('Reset gibt Taster frei und setzt beide RS zurück',async()=>{await load();await press('S4');api.tor.setDeviceAction('button:S5','press');api.tor.reset();process();await advance(.2);assert(!device('button:S5').pressed&&!device('sps:A1').outputs[0]&&!device('sps:A1').outputs[1],'Reset');});
+ }catch(e){failed++;report.textContent+='\nABBRUCH '+e.message}
+ report.textContent+='\nFERTIG: '+passed+' bestanden, '+failed+' fehlgeschlagen';report.dataset.complete='true';report.dataset.failed=failed;
+};
+if(new URLSearchParams(location.search).get('autorun')==='1')document.getElementById('run').onclick();
+</script></html>

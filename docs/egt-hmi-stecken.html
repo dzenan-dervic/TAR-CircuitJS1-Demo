@@ -927,7 +927,7 @@ header .actions{min-width:0;overflow-x:auto}
   const isProtection=m=>m.type==='motorprotection'||m.type==='breaker';
   const breakerRatings=[6,10,13,16,20,25,32,40,50,63];
   const timerModes=['Einschaltverzögert','Ausschaltverzögert','Ansprech- und rückfallverzögert','Blinkend'];
-  const componentTitle=m=>isCombinedTaster(m)&&m.latching?'SCHALTER · RASTEND':m.type==='note'&&m.noteStyle==='label'?'BESCHRIFTUNG':m.type==='note'&&m.noteStyle==='frame'?'MARKIERUNGSRAHMEN':m.type==='terminal'&&m.terminalVersion===2?'REIHENKLEMMEN V2':types[m.type];
+  const componentTitle=m=>isCombinedTaster(m)&&m.latching?'SCHALTER · RASTEND':m.type==='note'&&m.noteStyle==='label'?'BESCHRIFTUNG':m.type==='note'&&m.noteStyle==='frame'?'MARKIERUNGSRAHMEN':m.type==='terminal'&&m.terminalVersion===2?'REIHENKLEMMEN':types[m.type];
   const noteTones={cream:['Creme','#fff7d6'],white:['Weiß','#ffffff'],blue:['Blau','#e4f1fa'],green:['Grün','#e7f2e8']};
   function defaultNom(m){
     m.locked=!!m.locked;
@@ -1446,7 +1446,7 @@ header .actions{min-width:0;overflow-x:auto}
         const links=terminalLinks(m);
         const cells=Array.from({length:nPoles},(_,i)=>{const n=i+1;return `<div class="terminal-v2-cell">${terminal(m,n+'o','','top')}<span class="terminal-v2-entry" aria-hidden="true"></span><span class="terminal-v2-marker">${n}</span><span class="terminal-v2-metal" aria-hidden="true"></span><span class="terminal-v2-entry" aria-hidden="true"></span>${terminal(m,n+'u','','bottom')}</div>`;}).join('');
         const jumpers=Array.from({length:nPoles-1},(_,i)=>{const n=i+1,on=links.includes(n);return `<button type="button" class="terminal-v2-jumper${on?' inserted':''}" data-terminal-bridge="${n}" style="left:${n*36-18}px" aria-pressed="${on}" aria-label="Steckbrücke ${m.id}: ${n}–${n+1} ${on?'entfernen':'einsetzen'}" title="${n}–${n+1}: Steckbrücke ${on?'entfernen':'einsetzen'}"></button>`;}).join('');
-        return `<div class="terminal-v2-din" aria-hidden="true"></div><div class="terminal-v2-strip" aria-label="${m.id} Reihenklemmen V2">${cells}<div class="terminal-v2-bridges">${jumpers}</div></div>`;
+        return `<div class="terminal-v2-din" aria-hidden="true"></div><div class="terminal-v2-strip" aria-label="${m.id} Reihenklemmen">${cells}<div class="terminal-v2-bridges">${jumpers}</div></div>`;
       }
       let html='',group=0;
       for(let start=1;start<=nPoles;start+=span){
@@ -1783,7 +1783,7 @@ header .actions{min-width:0;overflow-x:auto}
     const aux={id:parent.id+'H',type:'auxiliary',parent:parent.id,x:Math.min(BOARD_W-204,parent.x+264),y:parent.y+70};
     modules.push(aux);renderModule(aux);move(aux,aux.x,aux.y);return aux;
   }
-  function partKind(m){return isCombinedTaster(m)&&m.latching?'Schalter · rastend':m.type==='note'?componentTitle(m):m.type==='auxiliary'?'Hilfskontakte':m.type==='contactor'?'Hauptschütz':m.type==='terminal'&&m.terminalVersion===2?'Reihenklemmen V2':types[m.type];}
+  function partKind(m){return isCombinedTaster(m)&&m.latching?'Schalter · rastend':m.type==='note'?componentTitle(m):m.type==='auxiliary'?'Hilfskontakte':m.type==='contactor'?'Hauptschütz':m.type==='terminal'&&m.terminalVersion===2?'Reihenklemmen':types[m.type];}
   function partBlob(m){return [m.id,displayName(m),shortName(m),partKind(m),m.description||'',m.noteText||'',m.parent||''].join(' ').toLowerCase();}
   function inspectorRows(m){
     if(m.type==='terminal'&&m.terminalVersion===2)return [['Klemmen','1 bis '+terminalPoles(m)],['Oben / unten','Dieselbe Nummer'],['Verbunden',terminalGroups(m).join(' · ')],['Steckbrücken',String(terminalLinks(m).length)],['Gehäusefarbe','Kennzeichnung, keine Verdrahtung']];
@@ -3759,7 +3759,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
   document.querySelector('.parts-rail .add-set').parentElement.append(partGroup('Beschriften',[
     ['note','Notiz','Text auf der Montageplatte'],['label','Beschriftung','Weißer Textstreifen mit freier Größe'],['frame','Rahmen','Gestrichelter Rahmen mit Text, frei größenveränderbar']
   ]));
-  document.querySelector('[data-add="terminal"]').outerHTML=partButton('terminal','Reihenklemmen V2','Einzelne Durchgangsklemmen mit steckbaren Brücken').replace('data-add="terminal"','data-add="terminal" data-terminal-version="2"');
+  document.querySelector('[data-add="terminal"]').outerHTML=partButton('terminal','Reihenklemmen','Einzelne Durchgangsklemmen mit steckbaren Brücken').replace('data-add="terminal"','data-add="terminal" data-terminal-version="2"');
   document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
     closePalettes();
     const requested=b.dataset.add;

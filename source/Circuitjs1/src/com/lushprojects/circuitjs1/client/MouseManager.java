@@ -1134,7 +1134,11 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 		menuClientY = event.getClientY();
 		mouseSelectAt(menuClientX - ui.cv.getAbsoluteLeft() + Document.get().getScrollLeft(),
 			menuClientY - ui.cv.getAbsoluteTop() + Document.get().getScrollTop(), event.getShiftKey());
-        	doPopupMenu();
+        if (ui.workbenchLayout && mouseElm instanceof EGTWorkbenchPotElm) {
+            EGTWorkbenchPotElm pot = (EGTWorkbenchPotElm) mouseElm;
+            if (sim.jsInterface.callWorkbenchOpenSettings(pot.workbenchId)) return;
+        }
+        doPopupMenu();
     	}
     }
 

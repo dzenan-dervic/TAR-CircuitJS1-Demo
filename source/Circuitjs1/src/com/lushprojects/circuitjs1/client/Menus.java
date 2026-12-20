@@ -507,6 +507,7 @@ public class Menus {
 	// need this to avoid warnings when setting up unijunction
 	sim.register("CCVSElm", new CCVSElm(0, 0));
 	sim.register("VCCSElm", new VCCSElm(0, 0));
+	sim.register("EGTReihenklemmeElm", new EGTReihenklemmeElm(0, 0));
 
     	MenuBar activeMenuBar = new MenuBar(true);
 	makeClassCheckItems(activeMenuBar, new String[] {

@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html>
   <head>
-  <link rel="icon" type="image/png" href="icon128.png">
+  <link rel="manifest" href="/circuit/manifest.json">
+  
     <!-- Properties can be specified to influence deferred binding -->
     <meta name='gwt:property' content='locale=en_UK'>
     
@@ -16,11 +17,33 @@
 .topSpace {
 	margin-top: 12px;
 }
+#workshopCircuitLink:not([hidden]) {
+	display: block;
+	margin: 8px 2px 0;
+	padding: 7px;
+	border: 1px solid #b7cdcb;
+	border-radius: 5px;
+	background: #eaf4f2;
+	color: #124844;
+	font-weight: 600;
+	text-align: center;
+	text-decoration: none;
+}
+#workshopCircuitLink:hover, #workshopCircuitLink:focus-visible {
+	background: #d7ebe7;
+	text-decoration: underline;
+}
 .cursorPointer {
    cursor: default;
 }
 .cursorCross {
    cursor: crosshair;
+}
+.cursorGrab { cursor: grab; }
+.cursorGrab:active { cursor: grabbing; }
+.egtLayoutLockButton[aria-pressed="true"]:not(.egtLayoutLockButton-locked) {
+   background: #d9eee8;
+   color: #124844;
 }
 
 .cursorSplitter {
@@ -119,6 +142,22 @@
     cursor: hand;
     font-size: small;
     background-color: #ff0000; 
+    border: 1px solid #bbb;
+    border-bottom: 1px solid #a0a0a0;
+    border-radius: 3px;
+    -moz-border-radius: 3px;
+}
+
+.topButton {
+    margin-top: 5px;
+    margin-bottom: 5px;
+    margin-left:5px;
+    padding: 5px 7px;
+    text-decoration: none;
+    cursor: pointer;
+    cursor: hand;
+    font-size: small;
+    background-color: #e7e7e7; 
     border: 1px solid #bbb;
     border-bottom: 1px solid #a0a0a0;
     border-radius: 3px;
@@ -359,6 +398,7 @@
 </style>
 
 <link rel="stylesheet" href="font/fontello.css">
+<link rel="stylesheet" href="egt-bauteil-hilfe.css">
 
 </head>
   <body>
@@ -371,11 +411,24 @@
     <!-- 'nocache.js' file (also called a "selection script") is     -->
     <!-- produced by the GWT compiler in the module output directory -->
     <!-- or generated automatically in development mode.             -->
-    <script language="javascript" src="circuitjs1/circuitjs1.nocache.js?v=20261214-sim-controls"></script>
+    <script language="javascript" src="circuitjs1/circuitjs1.nocache.js?v=20261220-werkstatt-anschluesse"></script>
+    <script type="module" src="schuetz-werkstatt-link.js"></script>
     
     <!-- Include a history iframe to enable full GWT history support -->
     <!-- (the id must be exactly as shown)                           -->
     <iframe src="javascript:''" id="__gwt_historyFrame" style="width:0;height:0;border:0"></iframe>
     
+    <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+	navigator.serviceWorker.register('service-worker.js').then(registration => {
+	  console.log('Service Worker registered with scope:', registration.scope);
+	}).catch(error => {
+	  console.error('Service Worker registration failed:', error);
+	});
+      });
+    }
+    </script>
+
   </body>
  </html>

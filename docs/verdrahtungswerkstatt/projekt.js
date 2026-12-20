@@ -186,7 +186,7 @@ export function createProject(ctx) {
     const items=pack?.modules;if(!items?.length)return;
     if(items.some(ctx.services.simulation.electricalModule)&&!ctx.services.simulation.requestElectricalEdit(()=>ctx.services.projekt.pastePackage(pack,offset)))return;
     ctx.services.projekt.remember();ctx.services.editor.cancel();
-    const ids=new Map(),reserved=new Set(ctx.state.modules.map(m=>m.id));
+    const ids=new Map(),reserved=ctx.services.editor.usedTags();
     items.filter(m=>m.type!=='auxiliary').forEach(m=>{
       const prefix=m.id.match(/^[A-Za-z]+/)?.[0]||ctx.services.editor.defaultPrefix(m.type);let n=1;while(reserved.has(prefix+n)||reserved.has(prefix+n+'H'))n++;
       ids.set(m.id,prefix+n);reserved.add(prefix+n);reserved.add(prefix+n+'H');
@@ -194,6 +194,9 @@ export function createProject(ctx) {
     items.filter(m=>m.type==='auxiliary').forEach(m=>ids.set(m.id,ids.get(m.parent)+'H'));
     const clones=items.map(item=>{
       const clone=ctx.services.editor.defaultNom(JSON.parse(JSON.stringify(item)));clone.id=ids.get(item.id);if(clone.parent)clone.parent=ids.get(item.parent);
+      if(ctx.services.editor.isCombinedTaster(clone)){
+        let n=1;while(reserved.has('P'+n))n++;clone.pilotTag='P'+n;reserved.add(clone.pilotTag);
+      }
       Object.assign(clone,{pressed:false,latched:false,locked:false,protectionTripped:false,protectionReason:0,probeRed:null,probeBlack:null,measuredWire:null});delete clone.z;
       ctx.state.modules.push(clone);ctx.services.editor.renderModule(clone);return {m:clone,x:item.x,y:item.y};
     });
@@ -212,6 +215,7 @@ export function createProject(ctx) {
     ctx.services.editor.cancel();ctx.services.editor.closeDevMenu();
     ctx.dom.board.querySelectorAll('.module').forEach(e=>e.remove());
     ctx.state.modules=d.modules.map(m=>ctx.services.editor.defaultNom({...m,pressed:!!m.latched}));
+    ctx.services.editor.assignPilotTags(ctx.state.modules);
     ctx.state.wires=ctx.services.editor.normalizeSocketWires(d.wires);
     if(keepMode)ctx.state.powered=ctx.services.simulation.liveMode();
     else{ctx.state.powered=false;ctx.state.simMode='aufbau';}

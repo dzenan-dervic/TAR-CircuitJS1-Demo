@@ -182,6 +182,7 @@ public class JSInterface {
     boolean workbenchTriggerMotion(String id) { return workbench.triggerMotion(id); }
     void workbenchSetRunning(boolean running) { workbench.setRunning(running); }
     String workbenchResetSimulation(JavaScriptObject project) { return workbench.resetSimulation(project); }
+    void workbenchRenameLayout(String from, String to) { workbench.renameLayout(from, to); }
     void workbenchSetSupplyOn(boolean on) { workbench.setSupplyOn(on); }
     boolean workbenchSetPsuVoltage(String id, double v) { return workbench.setPsuVoltage(id, v); }
     boolean workbenchSetRatings(String id, double nomV, double nomP) { return workbench.setRatings(id, nomV, nomP); }
@@ -264,6 +265,7 @@ public class JSInterface {
                 triggerMotion: $entry(function(id) { return that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchTriggerMotion(Ljava/lang/String;)(id); }),
 		setRunning: $entry(function(running) { that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchSetRunning(Z)(!!running); }),
 		resetSimulation: $entry(function(project) { return that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchResetSimulation(Lcom/google/gwt/core/client/JavaScriptObject;)(project); }),
+		renameLayout: $entry(function(from, to) { that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchRenameLayout(Ljava/lang/String;Ljava/lang/String;)(from, to); }),
 		setSupplyOn: $entry(function(on) { that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchSetSupplyOn(Z)(!!on); }),
 		setPsuVoltage: $entry(function(id, v) { return that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchSetPsuVoltage(Ljava/lang/String;D)(id, +v); }),
 		setRatings: $entry(function(id, nv, np) { return that.@com.lushprojects.circuitjs1.client.JSInterface::workbenchSetRatings(Ljava/lang/String;DD)(id, +nv, +np); }),
@@ -282,6 +284,17 @@ public class JSInterface {
 	var hook = $wnd.CircuitJS1.onupdate;
 	if (hook)
 	    hook($wnd.CircuitJS1);
+    }-*/;
+
+    native boolean callWorkbenchOpenSettings(String id) /*-{
+        var hook = $wnd.CircuitJS1.workbench.onOpenSettings;
+        if (id && hook) { hook(id); return true; }
+        return false;
+    }-*/;
+
+    native void callWorkbenchPotPosition(String id, double position) /*-{
+        var hook = $wnd.CircuitJS1.workbench.onPotentiometerPosition;
+        if (hook) hook(id, position);
     }-*/;
 
     native void callWorkbenchDisconnect(String key) /*-{

@@ -642,6 +642,7 @@
 "Relays"="Relais"
 "Remove"="Entfernen"
 "Reset"="Reset"
+"Wiper position"="Schleifer"
 "Reset simulation"="Simulation zurücksetzen"
 "Start simulation"="Simulation starten"
 "Stop simulation"="Simulation stoppen"

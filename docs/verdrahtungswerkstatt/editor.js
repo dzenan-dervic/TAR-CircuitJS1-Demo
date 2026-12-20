@@ -50,7 +50,21 @@ export function createEditor(ctx) {
   const motorWiringModes = {star:'Stern · 3 Klemmen',delta:'Dreieck · 3 Klemmen',external:'Extern verdrahtet · 6 Klemmen'};
   const defaultPrefix = type=>['resistor','potentiometer'].includes(type)?'R':type==='motion'?'B':type==='note'?'N':type==='timer'?'K':['motorprotection','overload','breaker'].includes(type)?'F':type==='relay'?'K':type==='voltmeter'?'V':type==='ammeter'?'A':type==='contactor'?'Q':type==='psu'?'G':type==='mains'?'T':(type==='motor'||type==='lineardrive'||type==='acmotor')?'M':type==='lamp'?'E':type==='pilot'?'P':['terminal','rail','junction','connector','socket'].includes(type)?'X':'S';
   function splitTag(id){const hit=String(id||'').match(/^([A-Za-z]+)(\d+)$/);return hit?{prefix:hit[1],n:Number(hit[2])}:{prefix:'',n:1};}
-  function nextId(prefix){let n=1;while(ctx.state.modules.some(m=>m.id===prefix+n))n++;return prefix+n;}
+  function usedTags(modules=ctx.state.modules,except=null){
+    const tags=new Set();
+    for(const m of modules){if(m!==except){tags.add(m.id);if(isCombinedTaster(m))tags.add(lampTag(m));}}
+    return tags;
+  }
+  function nextId(prefix){const tags=usedTags();let n=1;while(tags.has(prefix+n))n++;return prefix+n;}
+  function assignPilotTags(modules){
+    const used=new Set(modules.map(m=>m.id));
+    const pending=[];
+    for(const m of modules.filter(isCombinedTaster)){
+      const desired=lampTag(m);
+      if(used.has(desired))pending.push(m);else{m.pilotTag=desired;used.add(desired);}
+    }
+    for(const m of pending){let n=1;while(used.has('P'+n))n++;m.pilotTag='P'+n;used.add(m.pilotTag);}
+  }
   function rewriteTerm(key,from,to){if(key===from)return to;if(key.startsWith(from+'.'))return to+key.slice(from.length);return key;}
   function remount(m){
     const z=m.z,pressed=m.pressed,latched=m.latched;
@@ -66,7 +80,7 @@ export function createEditor(ctx) {
   }
   function renameModule(m,next){
     if(next===m.id)return true;
-    if(ctx.state.modules.some(x=>x.id===next)){ctx.services.editor.say(next+' ist schon vergeben.');return false;}
+    if(usedTags(ctx.state.modules,m).has(next)||isCombinedTaster(m)&&lampTag(m)===next){ctx.services.editor.say(next+' ist schon vergeben.');return false;}
     const from=m.id,aux=ctx.state.modules.find(x=>x.parent===from);
     const auxFrom=aux?.id,auxTo=next+'H';
     if(aux&&ctx.state.modules.some(x=>x!==aux&&x.id===auxTo)){ctx.services.editor.say(auxTo+' ist schon vergeben.');return false;}
@@ -75,6 +89,9 @@ export function createEditor(ctx) {
     if(ctx.state.selectedId===from)ctx.state.selectedId=next;
     if(ctx.state.selectedIds.delete(from))ctx.state.selectedIds.add(next);
     if(aux&&ctx.state.selectedIds.delete(auxFrom))ctx.state.selectedIds.add(auxTo);
+    ctx.state.engine?.renameLayout?.(from,next);
+    if(aux)ctx.state.engine?.renameLayout?.(auxFrom,auxTo);
+    if(isCombinedTaster(m))m.pilotTag=lampTag(m);
     m.id=next;
     if(aux){aux.id=auxTo;aux.parent=next;}
     ctx.services.editor.remount(m);
@@ -129,7 +146,7 @@ export function createEditor(ctx) {
     if(!allowed.has(prefix))return {ok:false,error:'Buchstabe nicht zulässig.'};
     if(!Number.isInteger(n)||n<1||n>99)return {ok:false,error:'Nummer 1 bis 99.'};
     const id=prefix+n;
-    if(id!==m.id&&ctx.state.modules.some(x=>x.id===id))return {ok:false,error:id+' ist schon vergeben.'};
+    if(id!==m.id&&(usedTags(ctx.state.modules,m).has(id)||isCombinedTaster(m)&&lampTag(m)===id))return {ok:false,error:id+' ist schon vergeben.'};
     return {ok:true,id};
   }
   function relayContactSet(list){
@@ -200,7 +217,7 @@ export function createEditor(ctx) {
     ctx.state.modules.filter(ctx.services.editor.isMeter).forEach(x=>{if(gone(x.probeRed))x.probeRed=null;if(gone(x.probeBlack))x.probeBlack=null;if(x.measuredWire&&(gone(x.measuredWire.a)||gone(x.measuredWire.b)))x.measuredWire=null;});
   }
   const isProtection = m=>m.type==='motorprotection'||m.type==='breaker';
-  const componentTitle = m=>ctx.services.editor.isCombinedTaster(m)&&m.latching?'SCHALTER · RASTEND':m.type==='note'&&m.noteStyle==='label'?'BESCHRIFTUNG':m.type==='note'&&m.noteStyle==='frame'?'MARKIERUNGSRAHMEN':m.type==='terminal'&&m.terminalVersion===2?'REIHENKLEMMEN V2':ctx.config.types[m.type];
+  const componentTitle = m=>ctx.services.editor.isCombinedTaster(m)&&m.latching?'SCHALTER · RASTEND':m.type==='note'&&m.noteStyle==='label'?'BESCHRIFTUNG':m.type==='note'&&m.noteStyle==='frame'?'MARKIERUNGSRAHMEN':m.type==='terminal'&&m.terminalVersion===2?'REIHENKLEMMEN':ctx.config.types[m.type];
   function defaultNom(m){
     m.locked=!!m.locked;
     if(m.type==='junction'){m.junctionVersion=2;m.boxWidth=Number.isFinite(m.boxWidth)?Math.max(240,Math.min(1600,m.boxWidth)):420;m.boxHeight=Number.isFinite(m.boxHeight)?Math.max(180,Math.min(1600,m.boxHeight)):360;}
@@ -391,7 +408,7 @@ export function createEditor(ctx) {
   }
   function say(message){ctx.dom.$('#toast').textContent=message;ctx.dom.$('#toast').hidden=false;clearTimeout(ctx.state.toastTimer);ctx.state.toastTimer=setTimeout(()=>ctx.dom.$('#toast').hidden=true,3200);}
   function terminal(m,name,label,direction,cls=''){return `<div class="terminal-cell"><span class="terminal-label">${label}</span><button class="term${cls?' '+cls:''}" data-key="${m.id}.${name}" data-direction="${direction}" aria-label="${ctx.services.editor.displayName(m)} Anschluss ${name}" title="${ctx.services.editor.displayName(m)} · ${name}"><span class="screw"></span></button></div>`;}
-  function lampTag(m){const n=String(m.id).replace(/\D/g,'');return 'P'+(n||'1');}
+  function lampTag(m){const n=String(m.id).replace(/\D/g,'');return /^P[1-9]\d*$/.test(m.pilotTag||'')?m.pilotTag:'P'+(n||'1');}
   function dinNo(){return '<svg class="din-sym din-no" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 15 H38 M70 15 H100"/><path class="rest" d="M38 15 L66 4"/><path class="act" d="M38 15 H70"/></svg>';}
   function dinNc(){return '<svg class="din-sym din-nc" viewBox="0 0 100 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 15 H40 M72 15 H100"/><path d="M72 15 V31"/><path class="rest" d="M40 15 L72 31"/><path class="act" d="M40 15 L58 42"/></svg>';}
   function dinLamp(tag){return '<span class="lamp-cell"><span class="lamp-glow" aria-hidden="true"></span><svg class="din-sym din-lamp" viewBox="0 0 48 40" aria-hidden="true"><circle class="lamp-glass" cx="24" cy="17" r="13"/><path class="lamp-x" d="M15 8 L33 26 M33 8 L15 26"/></svg><span class="lamp-mark">'+tag+'</span></span>';}
@@ -703,7 +720,7 @@ export function createEditor(ctx) {
         const links=ctx.services.editor.terminalLinks(m);
         const cells=Array.from({length:nPoles},(_,i)=>{const n=i+1;return `<div class="terminal-v2-cell">${ctx.services.editor.terminal(m,n+'o','','top')}<span class="terminal-v2-entry" aria-hidden="true"></span><span class="terminal-v2-marker">${n}</span><span class="terminal-v2-metal" aria-hidden="true"></span><span class="terminal-v2-entry" aria-hidden="true"></span>${ctx.services.editor.terminal(m,n+'u','','bottom')}</div>`;}).join('');
         const jumpers=Array.from({length:nPoles-1},(_,i)=>{const n=i+1,on=links.includes(n);return `<button type="button" class="terminal-v2-jumper${on?' inserted':''}" data-terminal-bridge="${n}" style="left:${n*36-18}px" aria-pressed="${on}" aria-label="Steckbrücke ${m.id}: ${n}–${n+1} ${on?'entfernen':'einsetzen'}" title="${n}–${n+1}: Steckbrücke ${on?'entfernen':'einsetzen'}"></button>`;}).join('');
-        return `<div class="terminal-v2-din" aria-hidden="true"></div><div class="terminal-v2-strip" aria-label="${m.id} Reihenklemmen V2">${cells}<div class="terminal-v2-bridges">${jumpers}</div></div>`;
+        return `<div class="terminal-v2-din" aria-hidden="true"></div><div class="terminal-v2-strip" aria-label="${m.id} Reihenklemmen">${cells}<div class="terminal-v2-bridges">${jumpers}</div></div>`;
       }
       let html='',group=0;
       for(let start=1;start<=nPoles;start+=span){
@@ -984,7 +1001,7 @@ export function createEditor(ctx) {
     const aux={id:parent.id+'H',type:'auxiliary',parent:parent.id,x:Math.min(ctx.config.BOARD_W-204,parent.x+264),y:parent.y+70};
     ctx.state.modules.push(aux);ctx.services.editor.renderModule(aux);ctx.services.editor.move(aux,aux.x,aux.y);return aux;
   }
-  function partKind(m){return ctx.services.editor.isCombinedTaster(m)&&m.latching?'Schalter · rastend':m.type==='note'?ctx.services.editor.componentTitle(m):m.type==='auxiliary'?'Hilfskontakte':m.type==='contactor'?'Hauptschütz':m.type==='terminal'&&m.terminalVersion===2?'Reihenklemmen V2':ctx.config.types[m.type];}
+  function partKind(m){return ctx.services.editor.isCombinedTaster(m)&&m.latching?'Schalter · rastend':m.type==='note'?ctx.services.editor.componentTitle(m):m.type==='auxiliary'?'Hilfskontakte':m.type==='contactor'?'Hauptschütz':m.type==='terminal'&&m.terminalVersion===2?'Reihenklemmen':ctx.config.types[m.type];}
   function partBlob(m){return [m.id,ctx.services.editor.displayName(m),ctx.services.editor.shortName(m),ctx.services.editor.partKind(m),m.description||'',m.noteText||'',m.parent||''].join(' ').toLowerCase();}
   function inspectorRows(m){
     if(m.type==='rail'&&m.railPotential)return [
@@ -1351,7 +1368,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     }else if(m.type==='acmotor'){
       note.textContent='Stern und Dreieck sind intern verschaltet. Mit sechs Klemmen kannst du die Wicklungsenden selbst brücken.';
       fields.innerHTML='<label>Nennleistung (kW)<input id="devKw" type="number" min="0.12" max="15" step="0.01" value="'+m.ratedKw+'"></label><label>Wirkungsgrad (%)<input id="devEta" type="number" min="50" max="98" step="1" value="'+Math.round(m.eta*100)+'"></label>';
-      fields.innerHTML+='<label>Wicklungsanschluss<select id="devMotorConnection">'+Object.entries(motorWiringModes).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+'</select></label>';
+      fields.innerHTML+='<label class="extension-field">Wicklungsanschluss<select id="devMotorConnection">'+Object.entries(motorWiringModes).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+'</select></label>';
       fields.querySelector('#devMotorConnection').value=m.motorConnection||'external';
       apply.hidden=false;
     }else if(m.type==='motor'||ctx.services.editor.isLight(m)){
@@ -1588,7 +1605,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     ctx.services.editor.mark();ctx.services.editor.draw();
     ctx.services.editor.paintDeviceFace(m);
     if(live){
-      if(m.type==='rail'&&m.subtitle===null)ctx.dom.$('#devSubtitle').value=ctx.services.editor.moduleCaption(m);
+      if(['rail','potentiometer'].includes(m.type)&&m.subtitle===null)ctx.dom.$('#devSubtitle').value=ctx.services.editor.moduleCaption(m);
       ctx.dom.$('#devTitle').textContent='Bearbeiten';
       ctx.dom.$('#detailTitle').textContent=ctx.services.editor.displayName(m);const kind=ctx.dom.$('#detailKind');if(kind){kind.hidden=false;kind.textContent=ctx.services.editor.partKind(m);}ctx.services.editor.paintDetailPreview(m);
       ctx.services.editor.renderComponentResults();
@@ -2991,7 +3008,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     document.querySelector('.parts-rail .add-set').parentElement.append(ctx.services.editor.partGroup('Beschriften',[
     ['note','Notiz','Text auf der Montageplatte'],['label','Beschriftung','Weißer Textstreifen mit freier Größe'],['frame','Rahmen','Gestrichelter Rahmen mit Text, frei größenveränderbar']
   ]));
-    document.querySelector('[data-add="terminal"]').outerHTML=ctx.services.editor.partButton('terminal','Reihenklemmen V2','Einzelne Durchgangsklemmen mit steckbaren Brücken').replace('data-add="terminal"','data-add="terminal" data-terminal-version="2"');
+    document.querySelector('[data-add="terminal"]').outerHTML=ctx.services.editor.partButton('terminal','Reihenklemmen','Einzelne Durchgangsklemmen mit steckbaren Brücken').replace('data-add="terminal"','data-add="terminal" data-terminal-version="2"');
     document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
     ctx.services.editor.closePalettes();
     const requested=b.dataset.add;
@@ -3009,6 +3026,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(type==='contactor'){m.nomV=24;m.nomP=4;}
     if(type==='motor'||type==='lineardrive'){m.nomV=24;m.nomP=50;}if(type==='acmotor'){m.ratedKw=1.5;m.eta=0.8;m.motorConnection='star';}
     if(type==='lineardrive'){m.x=Math.max(24,Math.min(ctx.config.BOARD_W-1224,m.x));m.slide=.5;}
+    if(isCombinedTaster(m)){const tags=usedTags();const preferred=lampTag(m);m.pilotTag=tags.has(preferred)?nextId('P'):preferred;}
     ctx.state.modules.push(m);ctx.services.editor.renderModule(m);if(type==='contactor')ctx.services.editor.createAux(m);ctx.services.editor.selectModule(m.id);ctx.services.simulation.update();
     if(matchMedia('(max-width:1050px)').matches){ctx.dom.workspace.classList.add('hide-parts');ctx.services.editor.partsLabel();}
     if(type==='note')ctx.services.editor.openSettings(m);
@@ -3061,6 +3079,8 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     defaultPrefix,
     splitTag,
     nextId,
+    usedTags,
+    assignPilotTags,
     rewriteTerm,
     remount,
     renameModule,
