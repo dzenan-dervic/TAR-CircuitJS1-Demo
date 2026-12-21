@@ -2394,6 +2394,8 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const input=ctx.dom.$('#currentSpeed'),output=ctx.dom.$('#currentSpeedValue');
     if(input){if(input.value!==String(ctx.state.currentSpeed))input.value=String(ctx.state.currentSpeed);input.setAttribute('aria-valuetext',ctx.state.currentSpeed+' Prozent');}
     if(output)output.textContent=ctx.state.currentSpeed+' %';
+    const compact=ctx.dom.$('#currentSpeedCompactValue');
+    if(compact)compact.textContent=ctx.state.currentSpeed+' %';
     if(!ctx.config.skipStore)try{localStorage.setItem(ctx.config.CURRENT_SPEED_STORE,String(ctx.state.currentSpeed));}catch(e){}
   }
   const currentDotLayers=new Map(),currentGeometries=new Map(),currentPaths=new WeakMap();
@@ -2497,6 +2499,10 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const control=ctx.dom.$('#currentSpeedControl');
     if(!ctx.state.showCurrent&&control.contains(document.activeElement))btn.focus({preventScroll:true});
     ctx.dom.$('#currentDisplay').classList.toggle('expanded',ctx.state.showCurrent);
+    if(!ctx.state.showCurrent){
+      ctx.dom.$('#currentDisplay').classList.remove('tempo-open');
+      ctx.dom.$('#currentSpeedToggle')?.setAttribute('aria-expanded','false');
+    }
     control.setAttribute('aria-hidden',String(!ctx.state.showCurrent));control.inert=!ctx.state.showCurrent;
     ctx.dom.$('#currentSpeed').disabled=!ctx.state.showCurrent;
     ctx.state.lastDotTime=null;
@@ -2942,6 +2948,16 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     ctx.dom.$('#clearSelection').onclick=ctx.services.editor.clearSelectionAction;
     ctx.dom.$('#showVoltage').onclick=()=>ctx.services.editor.setShowVoltage(!ctx.state.showVoltage);
     ctx.dom.$('#showCurrent').onclick=()=>ctx.services.editor.setShowCurrent(!ctx.state.showCurrent);
+    const tempoToggle=ctx.dom.$('#currentSpeedToggle'),currentDisplay=ctx.dom.$('#currentDisplay');
+    const closeTempo=()=>{currentDisplay.classList.remove('tempo-open');tempoToggle.setAttribute('aria-expanded','false');};
+    tempoToggle.onclick=()=>{
+      const open=currentDisplay.classList.toggle('tempo-open');
+      tempoToggle.setAttribute('aria-expanded',String(open));
+    };
+    document.addEventListener('pointerdown',e=>{if(!currentDisplay.contains(e.target))closeTempo();});
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&currentDisplay.classList.contains('tempo-open')){e.preventDefault();e.stopImmediatePropagation();closeTempo();tempoToggle.focus({preventScroll:true});}
+    },true);
     ctx.dom.$('#currentSpeed').oninput=e=>ctx.services.editor.setCurrentSpeed(e.target.value);
     ctx.dom.$('#zoomIn').onclick=()=>{ctx.services.editor.cancel();ctx.services.editor.zoomAt(ctx.state.scale*1.25);};
     ctx.dom.$('#zoomOut').onclick=()=>{ctx.services.editor.cancel();ctx.services.editor.zoomAt(ctx.state.scale/1.25);};

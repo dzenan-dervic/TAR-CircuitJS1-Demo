@@ -1,6 +1,6 @@
 // Erst alle Bereiche verbinden, dann die Oberfläche und die Bridge starten.
 import {createContext} from './zustand.js?v=schutz-bmk';
-import {createEditor} from './editor.js?v=20261220-drehstrom-industrie';
+import {createEditor} from './editor.js?v=tablet-kompakt-messanzeigen';
 import {createProject} from './projekt.js?v=20261220-werkstatt-anschluesse';
 import {createSimulation} from './simulation.js?v=20261220-drehstrom-industrie';
 

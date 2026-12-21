@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:,">
 <title>Verdrahtungswerkstatt · CircuitJS</title>
-<link rel="stylesheet" href="verdrahtungswerkstatt.css?v=20261220-drehstrom-industrie">
+<link rel="stylesheet" href="verdrahtungswerkstatt.css?v=tablet-kompakt-ausrichtung">
 <link rel="stylesheet" href="egt-student-help.css?v=20261012d">
 </head>
 <body>
@@ -104,9 +104,10 @@
       <button class="ui-btn" id="fitScene" aria-label="Einpassen" title="Seitenleisten ausblenden und alle Bauteile einpassen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 2.6H2.6V6.2M9.8 2.6h3.6V6.2M6.2 13.4H2.6V9.8M9.8 13.4h3.6V9.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="control-label">Einpassen</span></button>
     </div>
     <div class="display-cluster" role="group" aria-label="Messwerte anzeigen">
-      <button class="ui-btn" id="showVoltage" aria-pressed="false" title="Spannungsführende Leitungen leuchten lassen"><svg class="visibility-icon" viewBox="0 0 16 16" aria-hidden="true"><path class="eye-shape" d="M1.1 8s2.4-4.3 6.9-4.3S14.9 8 14.9 8s-2.4 4.3-6.9 4.3S1.1 8 1.1 8Z"/><circle class="eye-pupil" cx="8" cy="8" r="1.8"/><path class="eye-slash" d="M2.1 13.9 13.9 2.1"/></svg><span>Spannung</span></button>
+      <button class="ui-btn" id="showVoltage" aria-label="Spannung anzeigen" aria-pressed="false" title="Spannungsführende Leitungen leuchten lassen"><svg class="visibility-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.3 1.5 3.5 9h4l-.8 5.5 5.8-7.5h-4z"/></svg><span>Spannung</span></button>
       <div class="current-display" id="currentDisplay" role="group" aria-label="Stromanzeige und Animation">
-        <button class="ui-btn" id="showCurrent" aria-pressed="false" aria-expanded="false" aria-controls="currentSpeedControl" title="Stromanzeige einschalten und Tempo einstellen"><svg class="visibility-icon" viewBox="0 0 16 16" aria-hidden="true"><path class="eye-shape" d="M1.1 8s2.4-4.3 6.9-4.3S14.9 8 14.9 8s-2.4 4.3-6.9 4.3S1.1 8 1.1 8Z"/><circle class="eye-pupil" cx="8" cy="8" r="1.8"/><path class="eye-slash" d="M2.1 13.9 13.9 2.1"/></svg><span>Strom</span></button>
+        <button class="ui-btn" id="showCurrent" aria-label="Strom anzeigen" aria-pressed="false" aria-expanded="false" aria-controls="currentSpeedControl" title="Stromanzeige einschalten und Tempo einstellen"><svg class="visibility-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 9h12m-3.5-3.5 3.5 3.5-3.5 3.5"/><g fill="currentColor" stroke="none"><circle cx="2.5" cy="5" r=".9"/><circle cx="6" cy="5" r=".9"/><circle cx="9.5" cy="5" r=".9"/></g></svg><span>Strom</span></button>
+        <button type="button" class="ui-btn current-speed-toggle" id="currentSpeedToggle" aria-label="Tempo der Stromanimation einstellen" aria-expanded="false" aria-controls="currentSpeedControl" title="Tempo der Stromanimation einstellen"><span id="currentSpeedCompactValue">25 %</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 6 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div class="current-speed" id="currentSpeedControl" aria-hidden="true" inert>
           <label class="current-speed-body" title="Tempo der Strompunkte. Bei Wechselstrom zeigen die Punkte eine ausgewählte Halbwelle."><span>Tempo</span><input id="currentSpeed" type="range" min="5" max="100" step="5" value="25" aria-label="Geschwindigkeit der Stromanimation" aria-valuetext="25 Prozent" disabled><output id="currentSpeedValue" for="currentSpeed">25 %</output></label>
         </div>
@@ -117,9 +118,9 @@
   <div class="selection-actions" id="selectionActions" role="group" aria-label="Ausgewählte Bauteile bearbeiten" hidden>
     <span id="selectionCount"></span>
     <span class="selection-drag-hint">Am Bauteilkopf oder Klemmengehäuse ziehen</span>
-    <button type="button" class="ui-btn" id="duplicateSelection">Duplizieren</button>
-    <button type="button" class="ui-btn selection-delete" id="deleteSelection">Löschen</button>
-    <button type="button" class="ui-btn" id="clearSelection">Auswahl aufheben</button>
+    <button type="button" class="ui-btn" id="duplicateSelection" aria-label="Duplizieren" title="Ausgewählte Bauteile duplizieren"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6.5" y="6.5" width="10.5" height="10.5" rx="1"/><path d="M13.5 6.5V3H3v10.5h3.5"/></svg><span>Duplizieren</span></button>
+    <button type="button" class="ui-btn selection-delete" id="deleteSelection" aria-label="Löschen" title="Ausgewählte Bauteile löschen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M7 5V3.5h6V5M5.5 5l.8 12h7.4l.8-12M8.5 8v6M11.5 8v6"/></svg><span>Löschen</span></button>
+    <button type="button" class="ui-btn" id="clearSelection" aria-label="Auswahl aufheben" title="Auswahl aufheben"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg><span>Auswahl aufheben</span></button>
   </div>
 </div><div class="board-viewport" id="viewport"><div class="stage-size" id="stage"><div class="board" id="board"><i class="mount-screw" style="left:28px;top:27px"></i><i class="mount-screw" style="right:28px;top:27px"></i><i class="mount-screw" style="left:28px;bottom:27px"></i><i class="mount-screw" style="right:28px;bottom:27px"></i><div class="rail" style="--rail-row:0" aria-hidden="true"></div><div class="rail" style="--rail-row:1" aria-hidden="true"></div><div class="rail" style="--rail-row:2" aria-hidden="true"></div><div class="rail" style="--rail-row:3" aria-hidden="true"></div><svg class="couplings" id="couplings" viewBox="0 0 6000 3600" aria-hidden="true"></svg><svg class="wires" id="wires" viewBox="0 0 6000 3600" aria-label="Verbindungsleitungen"></svg><svg class="wire-dots" id="wire-dots" viewBox="0 0 6000 3600" aria-hidden="true"></svg><svg class="leads" id="leads" viewBox="0 0 6000 3600" aria-hidden="true"></svg></div></div></div><div class="hint-line"><span id="hint" role="status">Klemme ziehen oder zwei Klemmen nacheinander anklicken.</span><button type="button" id="cancelWire" hidden>Abbrechen</button><span>Mausrad oder zwei Finger: Zoom · Ziehen: Ansicht bewegen</span></div></main>
 <button type="button" class="inspector-tab" id="toggleInspector" aria-expanded="true" aria-controls="propertiesInspector" title="Auswahl ausblenden" aria-label="Auswahl ausblenden"><svg class="inspector-tab-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.4" y="2.2" width="3.1" height="3.1" rx=".6" fill="currentColor"/><path d="M6.2 3.75h8.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="1.4" y="6.45" width="3.1" height="3.1" rx=".6" fill="currentColor"/><path d="M6.2 8h8.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="1.4" y="10.7" width="3.1" height="3.1" rx=".6" fill="currentColor"/><path d="M6.2 12.25h8.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Eigenschaften</span><svg class="inspector-tab-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -222,7 +223,7 @@
   </div>
 </div>
 <script type="application/json" id="saved-state">null</script>
-<script type="module" src="verdrahtungswerkstatt/start.js?v=20261220-drehstrom-industrie"></script>
+<script type="module" src="verdrahtungswerkstatt/start.js?v=tablet-kompakt-messanzeigen"></script>
 
 </body>
 </html>
