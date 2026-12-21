@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:,">
 <title>Verdrahtungswerkstatt · CircuitJS</title>
-<link rel="stylesheet" href="verdrahtungswerkstatt.css?v=tablet-kompakt-ausrichtung">
+<link rel="stylesheet" href="verdrahtungswerkstatt.css?v=tablet-messsymbole">
 <link rel="stylesheet" href="egt-student-help.css?v=20261012d">
 </head>
 <body>
@@ -104,9 +104,9 @@
       <button class="ui-btn" id="fitScene" aria-label="Einpassen" title="Seitenleisten ausblenden und alle Bauteile einpassen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 2.6H2.6V6.2M9.8 2.6h3.6V6.2M6.2 13.4H2.6V9.8M9.8 13.4h3.6V9.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="control-label">Einpassen</span></button>
     </div>
     <div class="display-cluster" role="group" aria-label="Messwerte anzeigen">
-      <button class="ui-btn" id="showVoltage" aria-label="Spannung anzeigen" aria-pressed="false" title="Spannungsführende Leitungen leuchten lassen"><svg class="visibility-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.3 1.5 3.5 9h4l-.8 5.5 5.8-7.5h-4z"/></svg><span>Spannung</span></button>
+      <button class="ui-btn" id="showVoltage" aria-label="Spannung anzeigen" aria-pressed="false" title="Spannungsführende Leitungen leuchten lassen"><svg class="visibility-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="m8 8 4 8 4-8"/></svg><span>Spannung</span></button>
       <div class="current-display" id="currentDisplay" role="group" aria-label="Stromanzeige und Animation">
-        <button class="ui-btn" id="showCurrent" aria-label="Strom anzeigen" aria-pressed="false" aria-expanded="false" aria-controls="currentSpeedControl" title="Stromanzeige einschalten und Tempo einstellen"><svg class="visibility-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 9h12m-3.5-3.5 3.5 3.5-3.5 3.5"/><g fill="currentColor" stroke="none"><circle cx="2.5" cy="5" r=".9"/><circle cx="6" cy="5" r=".9"/><circle cx="9.5" cy="5" r=".9"/></g></svg><span>Strom</span></button>
+        <button class="ui-btn" id="showCurrent" aria-label="Strom anzeigen" aria-pressed="false" aria-expanded="false" aria-controls="currentSpeedControl" title="Stromanzeige einschalten und Tempo einstellen"><svg class="visibility-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="m8 16 4-8 4 8M9.6 13h4.8"/></svg><span>Strom</span></button>
         <button type="button" class="ui-btn current-speed-toggle" id="currentSpeedToggle" aria-label="Tempo der Stromanimation einstellen" aria-expanded="false" aria-controls="currentSpeedControl" title="Tempo der Stromanimation einstellen"><span id="currentSpeedCompactValue">25 %</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 6 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div class="current-speed" id="currentSpeedControl" aria-hidden="true" inert>
           <label class="current-speed-body" title="Tempo der Strompunkte. Bei Wechselstrom zeigen die Punkte eine ausgewählte Halbwelle."><span>Tempo</span><input id="currentSpeed" type="range" min="5" max="100" step="5" value="25" aria-label="Geschwindigkeit der Stromanimation" aria-valuetext="25 Prozent" disabled><output id="currentSpeedValue" for="currentSpeed">25 %</output></label>
