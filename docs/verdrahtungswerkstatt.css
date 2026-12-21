@@ -732,7 +732,7 @@ html.mode-aufbau .simulation-controls .sim-state {display: none}
 .board-bar .board-title h2 {display: block; color: var(--shell-ink); font-size: 14px; font-weight: 700}
 .board-bar .mode-flag {padding: 4px 7px; border: 1px solid #d4ddd5; border-radius: 4px; color: #42544a; background: #edf2ec; font: 700 11px/1.1 "Segoe UI",Arial,sans-serif; letter-spacing: 0}
 html.mode-betrieb .board-bar .mode-flag {background: #e2f2e6; border-color: #a8d3b4; color: #116939}
-.board-bar .view-controls {display: flex; flex: 1 1 auto; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; margin-left: 0}
+.board-bar .view-controls {display: flex; flex: 1 1 auto; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; margin-left: 0}
 .selection-actions {display: flex; align-items: center; flex-wrap: wrap; flex: 1 0 100%; gap: 6px 10px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--shell-line)}
 .selection-actions[hidden] {display: none}
 #selectionCount {font-weight: 650}
@@ -1176,7 +1176,6 @@ button.parts-tab:focus-visible,button.inspector-tab:focus-visible {outline: 3px 
 .terminal-v2-colors select{min-width:0}
 
 .display-cluster{display:inline-flex;align-items:center;gap:6px;max-width:100%}
-.board-bar .display-cluster{margin-right:auto}
 .current-display{display:inline-flex;align-items:center;flex:none;max-width:100%;border:1px solid var(--shell-line);border-radius:7px;background:var(--shell-soft);transition:background-color 180ms ease,border-color 180ms ease}
 .view-controls .current-display #showCurrent{flex:none;min-height:34px;border:0;border-radius:6px;margin:0;background:transparent}
 .view-controls .current-display #showCurrent:focus-visible{outline-offset:2px}
@@ -1513,7 +1512,7 @@ button.parts-tab:focus-visible,button.inspector-tab:focus-visible {outline: 3px 
 .board-bar #showVoltage svg,.board-bar #showCurrent svg {width:25px;height:25px}
 .selection-actions .ui-btn svg {display:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
 @container montage (max-width: 860px) {
-  .board-bar {grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px;padding:5px 8px;overflow:visible}
+  .board-bar {grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px;padding:5px 8px;overflow:visible}
   .board-bar .board-title {grid-area:1 / 1;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-width:0}
   .board-bar .board-title h2 {font-size:12px;white-space:nowrap}
   .board-bar .board-title .mode-flag {white-space:nowrap;font-size:10px;padding:3px 4px}
@@ -1546,9 +1545,9 @@ button.parts-tab:focus-visible,button.inspector-tab:focus-visible {outline: 3px 
   .board-bar .control-cluster .ui-btn {min-width:36px;padding-inline:4px}
 }
 @container montage (max-width: 525px) {
-  .board-bar {grid-template-columns:auto minmax(0,1fr) auto;gap:4px}
+  .board-bar {grid-template-columns:minmax(0,1fr) auto auto;gap:4px}
   .board-bar .board-title {grid-area:1 / 1}
-  .board-bar .display-cluster {grid-area:1 / 2;justify-self:start}
+  .board-bar .display-cluster {grid-area:1 / 2;justify-self:end}
   .board-bar .board-more {grid-area:1 / 3}
   .board-bar .control-cluster {grid-area:2 / 1 / 3 / -1;justify-self:start;max-width:100%}
   .board-bar .selection-actions {grid-area:3 / 1 / 4 / -1}
