@@ -1509,7 +1509,6 @@ button.parts-tab:focus-visible,button.inspector-tab:focus-visible {outline: 3px 
 
 /* Kompakte Montage-Werkzeugleiste bei geringer tatsächlicher Arbeitsflächenbreite. */
 .current-speed-toggle {display:none!important}
-.board-bar #showVoltage svg,.board-bar #showCurrent svg {width:25px;height:25px}
 .selection-actions .ui-btn svg {display:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
 @container montage (max-width: 860px) {
   .board-bar {grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px;padding:5px 8px;overflow:visible}
