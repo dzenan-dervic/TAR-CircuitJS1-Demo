@@ -9,8 +9,8 @@
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:,">
 <title>Verdrahtungswerkstatt · CircuitJS</title>
-<link rel="stylesheet" href="verdrahtungswerkstatt.css?v=tablet-messsymbole-einheitlich">
-<link rel="stylesheet" href="egt-student-help.css?v=20261012d">
+<link rel="stylesheet" href="verdrahtungswerkstatt.css?v=signalleuchte">
+<link rel="stylesheet" href="egt-student-help.css?v=20261226a">
 </head>
 <body>
 <header class="app-header">
@@ -52,8 +52,6 @@
           <button type="button" id="reset">Grundaufbau</button>
           <button type="button" id="demo">Selbsthaltung</button>
           <button type="button" id="reversing">Drehrichtungsumkehr</button>
-          <button type="button" id="changeoverExample">Wechselschaltung · zwei Stellen</button>
-          <button type="button" id="crossoverExample">Kreuzschaltung · drei Stellen</button>
         </div>
       </div>
     </details>
@@ -71,25 +69,32 @@
       <button type="button" id="modeRun" aria-pressed="false" title="Spannung ein. Simulation läuft."><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2v5M5.1 4.4a4.6 4.6 0 1 0 5.8 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>Betrieb</button>
       <button type="button" id="modeBuild" aria-pressed="true" title="Spannung aus. Verdrahten und umbenennen."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10h3v-3l-3.5-3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1-3 3l-6-6a6 6 0 0 1-8-8l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Aufbau</button>
     </div>
-    <div class="tool-group simulation-controls" role="group" aria-label="Simulation"><span class="sim-state" id="simState" role="status">Aufbau</span><button class="ui-btn" id="simPause" disabled>Einfrieren</button><button class="ui-btn" id="simReset" disabled>Reset</button></div>
+    <div class="tool-group simulation-controls" role="group" aria-label="Simulation"><button class="ui-btn" id="simPause" disabled>Einfrieren</button><button class="ui-btn" id="simReset" disabled>Reset</button><span class="sim-state" id="simState" role="status" data-state="aufbau" title="Aufbau">Aufbau</span></div>
   </div>
 </div>
 <div class="app" id="app">
 <div class="sim-pane">
+  <div class="reference-header" id="planHeader" hidden>
+    <span id="referenceLabel">Originalvorlage · im Betrieb bedienbar</span>
+    <div class="plan-drawings" id="planDrawings" role="group" aria-label="Darstellung der Originalvorlage" hidden>
+      <button type="button" class="ui-btn" id="drawingPlan" aria-pressed="false">Installationsschaltplan</button>
+      <button type="button" class="ui-btn" id="drawingFull" aria-pressed="true">Zusammenhängend</button>
+    </div>
+    <div class="reference-controls" role="group" aria-label="Schaltplanansicht">
+      <button type="button" class="ui-btn" id="planLock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14v11H5zM12 14v3"/><path class="plan-shackle" d="M8 10V7a4 4 0 018 0v3"/></svg><span>Entsperren</span></button>
+      <button type="button" class="ui-btn" id="referenceZoomOut" aria-label="Schaltplan verkleinern">−</button>
+      <button type="button" class="ui-btn" id="referenceZoomIn" aria-label="Schaltplan vergrößern">+</button>
+      <button type="button" class="ui-btn" id="referenceFit" aria-label="Schaltplan einpassen">Einpassen</button>
+    </div>
+  </div>
+  <div class="plan-stage">
   <iframe id="circuitFrame" title="CircuitJS" allow="autoplay"></iframe>
   <section id="referencePane" aria-labelledby="referenceLabel" hidden>
-    <div class="reference-header">
-      <span id="referenceLabel">Referenzschaltplan · Originalvorlage</span>
-      <div class="reference-controls" role="group" aria-label="Schaltplanansicht">
-        <button type="button" class="ui-btn" id="referenceZoomOut" aria-label="Schaltplan verkleinern">−</button>
-        <button type="button" class="ui-btn" id="referenceZoomIn" aria-label="Schaltplan vergrößern">+</button>
-        <button type="button" class="ui-btn" id="referenceFit" aria-label="Schaltplan einpassen">Einpassen</button>
-      </div>
-    </div>
-    <div id="referenceViewport" role="region" tabindex="0" aria-label="Schaltplanansicht. Zum Zoomen Mausrad oder Plus und Minus verwenden. Zum Verschieben ziehen oder Pfeiltasten verwenden.">
+    <div id="referenceViewport" role="region" tabindex="0" aria-label="Schaltplanansicht. Zum Zoomen Mausrad oder Plus und Minus verwenden. Zum Verschieben ziehen oder Pfeiltasten verwenden. Im Betrieb lassen sich Taster und Schalter anklicken; per Tastatur bedienst du sie auf der Montageplatte.">
       <iframe id="referenceFrame" title="CircuitJS-Referenzschaltplan" tabindex="-1" inert></iframe>
     </div>
   </section>
+  </div>
 </div>
 <div class="split" id="split" role="separator" aria-orientation="vertical" tabindex="0"></div>
 <div class="hmi-pane">
@@ -141,6 +146,16 @@
     <button type="button" class="ui-btn" id="saveBeforeExample">Aktuellen Aufbau speichern</button>
     <button type="submit" class="ui-btn" value="cancel" autofocus>Abbrechen</button>
     <button type="submit" class="ui-btn primary" value="load">Schaltung laden</button>
+  </form>
+</dialog>
+<dialog id="fileDialog" aria-labelledby="fileDialogTitle" aria-describedby="fileDialogProblems fileDialogHint">
+  <h2 id="fileDialogTitle"></h2>
+  <p class="example-dialog-name" id="fileDialogName"></p>
+  <ul id="fileDialogProblems"></ul>
+  <p id="fileDialogHint"></p>
+  <form method="dialog" class="example-dialog-actions">
+    <button type="button" class="ui-btn" id="fileDialogAction" hidden></button>
+    <button type="submit" class="ui-btn primary" autofocus>Schließen</button>
   </form>
 </dialog>
 <dialog id="electricalEditDialog" aria-labelledby="electricalEditTitle" aria-describedby="electricalEditDescription">
@@ -198,7 +213,7 @@
   <details class="help-topic"><summary>Beschriften, Speichern &amp; Beispiele</summary>
     <p>Notiz, Beschriftung oder Rahmen hinzufügen. Doppelklick öffnet die Eigenschaften für Text, Schriftgröße und Abmessungen. Beschriftungen und Rahmen lassen sich an ihren Griffen vergrößern. Rahmen werden an der gestrichelten Linie oder am Titel verschoben; ihre Innenfläche bleibt für Bauteile bedienbar.</p>
     <p><b>Speichern</b> lädt eine Projektdatei herunter. Mit <b>Projekt → Projekt öffnen</b> lässt sie sich auf diesem oder einem anderen Rechner laden. Das geladene Projekt startet im Aufbau mit ausgeschalteter Spannung.</p>
-    <p><b>Beispiele</b> bietet Selbsthaltung, Drehrichtungsumkehr sowie Wechsel- und Kreuzschaltung mit Abzweigdose und Steckdose. Unter <b>Schütztechnik</b> findest du die nummerierten Unterrichtsbeispiele mit Bedienhinweisen auf der Montageplatte. Nach dem Laden Betrieb einschalten.</p>
+    <p><b>Beispiele</b> bietet Selbsthaltung, Drehrichtungsumkehr sowie Wechsel- und Kreuzschaltung mit Abzweigdosen. Unter <b>Schütztechnik</b> findest du die nummerierten Unterrichtsbeispiele mit Bedienhinweisen auf der Montageplatte. Nach dem Laden Betrieb einschalten.</p>
   </details>
   <details class="help-topic"><summary>Gebäudeinstallation: Schalter, Dose und Steckdose</summary>
     <p><b>Wechselschalter:</b> L wird abwechselnd mit 1 oder 2 verbunden. Zwei Wechselschalter ermöglichen das Schalten von zwei Stellen. <b>Kreuzschalter:</b> verbindet 1–3 / 2–4 oder 1–4 / 2–3 und wird zwischen die Wechselschalter gesetzt. Jede Wippe ändert den Zustand der richtig verdrahteten Leuchte; eine Wippenstellung allein bedeutet nicht EIN oder AUS.</p>
@@ -223,7 +238,7 @@
   </div>
 </div>
 <script type="application/json" id="saved-state">null</script>
-<script type="module" src="verdrahtungswerkstatt/start.js?v=tablet-kompakt-messanzeigen"></script>
+<script type="module" src="verdrahtungswerkstatt/start.js?v=wechsel-dosen"></script>
 
 </body>
 </html>

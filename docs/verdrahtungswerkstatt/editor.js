@@ -1,4 +1,8 @@
 // Bauteile platzieren, Leitungen verbinden und die Montagefläche zeichnen.
+import {bindSideTabs} from './seitenreiter.js';
+import {relayContactSet} from './projektdatei.js';
+const TAB_HINT = '\nZum Verschieben nach oben oder unten ziehen (Tastatur: Alt+Pfeiltasten)';
+
 export function createEditor(ctx) {
   let bound = false;
   let blockedRouteHint = '';
@@ -47,9 +51,11 @@ export function createEditor(ctx) {
   const fmtV = v=>{const n=Number(v);return (Number.isFinite(n)?n:24).toFixed(1);};
   const isLight = m=>m.type==='lamp'||m.type==='pilot';
   const isCombinedTaster = m=>m.type==='start'||m.type==='stop';
-  const motorWiringModes = {star:'Stern · 3 Klemmen',delta:'Dreieck · 3 Klemmen',external:'Extern verdrahtet · 6 Klemmen'};
-  const defaultPrefix = type=>['resistor','potentiometer'].includes(type)?'R':type==='motion'?'B':type==='note'?'N':type==='timer'?'K':['motorprotection','overload','breaker'].includes(type)?'F':type==='relay'?'K':type==='voltmeter'?'V':type==='ammeter'?'A':type==='contactor'?'Q':type==='psu'?'G':type==='mains'?'T':(type==='motor'||type==='lineardrive'||type==='acmotor')?'M':type==='lamp'?'E':type==='pilot'?'P':['terminal','rail','junction','connector','socket'].includes(type)?'X':'S';
-  function splitTag(id){const hit=String(id||'').match(/^([A-Za-z]+)(\d+)$/);return hit?{prefix:hit[1],n:Number(hit[2])}:{prefix:'',n:1};}
+  const motorWiringModes = {star:'Stern · 3 Klemmen',delta:'Dreieck · 3 Klemmen',external:'6 Klemmen · frei verdrahten'};
+  const defaultPrefix = type=>['resistor','potentiometer'].includes(type)?'R':type==='motion'?'B':type==='note'?'N':type==='timer'?'K':['motorprotection','overload','breaker'].includes(type)?'F':type==='relay'?'K':type==='voltmeter'?'V':type==='ammeter'?'A':['contactor','changeover','crossover','switch'].includes(type)?'Q':type==='psu'?'G':type==='mains'?'T':(type==='motor'||type==='lineardrive'||type==='acmotor')?'M':type==='lamp'?'E':type==='pilot'?'P':['terminal','rail','junction','connector','socket'].includes(type)?'X':'S';
+  function splitTag(id){const hit=String(id||'').match(/^([A-Za-z]+)(\d+)([a-z]?)$/);return hit?{prefix:hit[1],n:Number(hit[2]),part:hit[3]}:{prefix:'',n:1,part:''};}
+  // Rastende Schalter sind Installationsschalter. Das Buch nennt sie Q, andere Pläne S.
+  const tagLetters = m=>m.type==='start'&&m.latching?['Q','S']:ctx.config.tagPrefixes[m.type];
   function usedTags(modules=ctx.state.modules,except=null){
     const tags=new Set();
     for(const m of modules){if(m!==except){tags.add(m.id);if(isCombinedTaster(m))tags.add(lampTag(m));}}
@@ -130,7 +136,7 @@ export function createEditor(ctx) {
     }
   }
   function tagFieldHtml(m){
-    const base=ctx.config.tagPrefixes[m.type];
+    const base=tagLetters(m);
     if(!base)return '';
     const {prefix,n}=ctx.services.editor.splitTag(m.id);
     const letters=base.includes(prefix)||!prefix?base.slice():base.concat(prefix);
@@ -141,29 +147,13 @@ export function createEditor(ctx) {
   function readTag(m){
     if(!ctx.config.tagPrefixes[m.type]||!ctx.dom.$('#devPrefix')||!ctx.dom.$('#devNumber'))return null;
     const prefix=ctx.dom.$('#devPrefix').value,n=Number(ctx.dom.$('#devNumber').value);
-    const allowed=new Set(ctx.config.tagPrefixes[m.type]);
-    const current=ctx.services.editor.splitTag(m.id).prefix;if(current)allowed.add(current);
+    const allowed=new Set(tagLetters(m));
+    const {prefix:current,part}=ctx.services.editor.splitTag(m.id);if(current)allowed.add(current);
     if(!allowed.has(prefix))return {ok:false,error:'Buchstabe nicht zulässig.'};
     if(!Number.isInteger(n)||n<1||n>99)return {ok:false,error:'Nummer 1 bis 99.'};
-    const id=prefix+n;
+    const id=prefix+n+part;
     if(id!==m.id&&(usedTags(ctx.state.modules,m).has(id)||isCombinedTaster(m)&&lampTag(m)===id))return {ok:false,error:id+' ist schon vergeben.'};
     return {ok:true,id};
-  }
-  function relayContactSet(list){
-    const fallback=['NO','NC','NC','NO'];
-    const src=Array.isArray(list)?list.filter(c=>c&&(c.kind==='NO'||c.kind==='NC')):[];
-    const used=new Set(),out=[];
-    for(let i=0;i<4;i++){
-      const c=src[i];
-      let number=c&&Number.isInteger(Number(c.number))?Number(c.number):0;
-      if(number<1||number>9||used.has(number)){
-        number=0;
-        for(let n=1;n<=9&&!number;n++)if(!used.has(n))number=n;
-      }
-      used.add(number);
-      out.push({kind:c?c.kind==='NC'?'NC':'NO':fallback[i],number});
-    }
-    return out;
   }
   function terminalPoles(m){const n=Number(m.poles);return Number.isInteger(n)&&n>=2&&n<=12?n:6;}
   function terminalSpan(m){const n=Number(m.span);return n===2||n===4?n:1;}
@@ -235,7 +225,7 @@ export function createEditor(ctx) {
       m.noteText=typeof m.noteText==='string'?m.noteText.slice(0,1000):'Doppelklick zum Bearbeiten';
       m.noteStyle=['label','frame'].includes(m.noteStyle)?m.noteStyle:'card';
       m.noteSize=Number.isFinite(m.noteSize)?Math.max(12,Math.min(32,m.noteSize)):16;
-      m.noteWidth=Number.isFinite(m.noteWidth)?Math.max(120,Math.min(1600,m.noteWidth)):260;
+      m.noteWidth=Number.isFinite(m.noteWidth)?Math.max(120,Math.min(3000,m.noteWidth)):260;
       m.noteHeight=Number.isFinite(m.noteHeight)?(m.noteHeight<=0&&m.noteStyle==='label'?0:Math.max(48,Math.min(1600,m.noteHeight))):m.noteStyle==='frame'?240:0;
       if(!['transparent','white','cream'].includes(m.noteTitleTone))m.noteTitleTone='transparent';
       if(!ctx.config.noteTones[m.noteTone])m.noteTone='cream';
@@ -243,6 +233,11 @@ export function createEditor(ctx) {
 
     if(!Number.isInteger(m.titleLines)||m.titleLines<1||m.titleLines>3)m.titleLines=2;
     if(typeof m.subtitle!=='string')m.subtitle=null;
+    // timerMode 1 ist beim Treppenlicht das Dauerlicht. Ältere Aufbauten haben den Wert nicht.
+    if(m.type==='staircase'){
+      if(m.timerMode!==1)m.timerMode=0;
+      if(!Number.isFinite(m.delayOn)||m.delayOn<.1||m.delayOn>3600)m.delayOn=3;
+    }
     if(m.type==='timer'){
       if(![0,1,2,3].includes(m.timerMode))m.timerMode=0;
       for(const key of ['delayOn','delayOff'])if(!Number.isFinite(m[key])||m[key]<.01||m[key]>3600)m[key]=3;
@@ -599,9 +594,12 @@ export function createEditor(ctx) {
     m.el.querySelector('.protection-current').textContent=(st&&on?Number(st.current||0).toFixed(2):'0.00')+' A';
     m.el.querySelector('.module-state').textContent=m.protectionTripped?(m.protectionReason===2?'Magnetisch ausgelöst':'Thermisch / Test ausgelöst'):on?'Geschlossen':'Getrennt';
   }
+  function staircaseSetting(m){return m.timerMode===1?'Dauerlicht':'Nachlauf '+m.delayOn.toLocaleString('de-DE',{useGrouping:false})+' s';}
   function paintTimer(m,snap){
-    const state=snap?.timers?.[m.id],on=!!state?.on,waiting=!!state?.waiting;
-    const phase=waiting?(on?'Bis Abfall':'Bis Anzug'):(on?'Angezogen':'Abgefallen');
+    // Bei Dauerlicht ist der Kontakt auch ohne Spannung geschlossen, die Leuchte brennt dann nicht.
+    const permanent=m.type==='staircase'&&m.timerMode===1;
+    const state=snap?.timers?.[m.id],on=!!state?.on&&(!permanent||ctx.state.powered),waiting=!!state?.waiting;
+    const phase=permanent?'Dauerlicht':waiting?(on?'Bis Abfall':'Bis Anzug'):(on?'Angezogen':'Abgefallen');
     m.el.classList.toggle('energized',on);
     m.el.querySelector('.timer-phase').textContent=phase;
     m.el.querySelector('.timer-countdown').textContent=waiting?Math.max(0,state.remaining).toFixed(2)+' s':'—';
@@ -670,7 +668,7 @@ export function createEditor(ctx) {
         <div class="timer-brand">TREPPENLICHT <small>${m.threeWire?'Drei-':'Vier'}leiter · 230 V</small></div>
         <div class="timer-display"><span class="timer-phase">Aus</span><output class="timer-countdown">—</output><progress class="timer-progress" max="1" value="0" aria-label="Nachlauf"></progress></div>
         <div class="timer-leds"><span class="timer-input">Taster</span><span class="timer-output">Licht</span></div>
-        <div class="staircase-delay">Nachlauf ${m.delayOn} s</div>
+        <div class="staircase-delay">${ctx.services.editor.staircaseSetting(m)}</div>
         <div class="timer-terminals bottom">${m.threeWire?'':term('T','T','bottom')}${term('OUT',m.threeWire?'S / L′':'L′','bottom')}</div>`;
     }
     if(m.type==='overload'){
@@ -687,6 +685,7 @@ export function createEditor(ctx) {
             <span class="overload-state">Bereit</span>
             <progress class="overload-meter" max="1" value="0" aria-label="Thermische Belastung"></progress>
           </div>
+          <button type="button" class="overload-reset" disabled>Rückstellen</button>
         </div>
         <div class="overload-output-deck">
           <div class="overload-bank overload-outputs">
@@ -828,7 +827,7 @@ export function createEditor(ctx) {
       ctx.services.editor.startModuleDrag(m,e);
     });
     el.addEventListener('dblclick',e=>{
-      if(e.target.closest('.term,.remove,.push,.wire-hit,.drive-adjust,.emergency-unlock,.selector-knob,.selector-choices,.installation-rocker,.meter-controls,.protection-switch,.protection-actions,.timer-settings,.pot-controls,.motion-test,[data-terminal-bridge],input,select,textarea,[contenteditable="true"]'))return;
+      if(e.target.closest('.term,.remove,.push,.wire-hit,.drive-adjust,.emergency-unlock,.selector-knob,.selector-choices,.installation-rocker,.meter-controls,.protection-switch,.overload-reset,.protection-actions,.timer-settings,.pot-controls,.motion-test,[data-terminal-bridge],input,select,textarea,[contenteditable="true"]'))return;
       e.preventDefault();e.stopPropagation();ctx.services.editor.selectModule(m.id);ctx.services.editor.openSettings(m);
     });
     if(m.type==='potentiometer'){
@@ -852,6 +851,7 @@ export function createEditor(ctx) {
       el.querySelectorAll('[data-protection]').forEach(b=>b.onclick=()=>ctx.services.simulation.operateProtection(m,b.dataset.protection));
       ctx.services.editor.paintProtection(m);
     }
+    if(m.type==='overload')el.querySelector('.overload-reset').onclick=()=>ctx.services.simulation.operateOverload(m,'reset');
     if(ctx.services.editor.isMeter(m)){
       el.querySelectorAll('[data-lead]').forEach(b=>b.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.stopPropagation();e.preventDefault();ctx.services.editor.beginLead(m,b.dataset.lead,e);}));
       el.querySelector('.meter-clear').onclick=()=>{ctx.services.projekt.remember();ctx.services.editor.setLead(m,'probeRed',null);ctx.services.editor.setLead(m,'probeBlack',null);ctx.services.projekt.schedulePersist();ctx.services.editor.paintMeters(ctx.state.lastSnap);ctx.services.editor.draw();};
@@ -873,7 +873,7 @@ export function createEditor(ctx) {
     if(ctx.services.editor.isInstallationSwitch(m)){
       const rocker=el.querySelector('.installation-rocker');
       for(const event of ['keydown','keyup'])rocker.addEventListener(event,e=>{if(e.code==='Space'||e.key==='Enter')e.stopPropagation();});
-      rocker.onclick=()=>{ctx.services.projekt.remember();m.selection=m.selection===1?0:1;if(ctx.state.engine?.setSelector)ctx.state.engine.setSelector(m.id,m.selection);ctx.services.editor.paintInstallationSwitch(m);ctx.services.projekt.schedulePersist();ctx.services.simulation.refreshLive();};
+      rocker.onclick=()=>ctx.services.editor.toggleInstallationSwitch(m);
     }
     if(m.type==='selector'){
       const set=value=>{if(value===m.selection)return;ctx.services.projekt.remember();m.selection=value;if(ctx.state.engine?.setSelector)ctx.state.engine.setSelector(m.id,value);ctx.services.editor.paintSelector(m);ctx.services.simulation.refreshLive();};
@@ -890,9 +890,9 @@ export function createEditor(ctx) {
       el.querySelector('.emergency-unlock').onclick=()=>latch(false);
       ctx.services.editor.paintTaster(m);
     }else if(push){
-      const press=()=>{m.pressed=true;push.classList.add('down');m.el.classList.add('pressed');if(ctx.state.engine){ctx.state.engine.setPressed(m.id,true);if(ctx.state.engine.setRealtime)ctx.state.engine.setRealtime(true);}ctx.services.editor.paintTaster(m);ctx.services.simulation.refreshLive();};
-      const release=()=>{if(!m.pressed)return;m.pressed=false;push.classList.remove('down');m.el.classList.remove('pressed');if(ctx.state.engine)ctx.state.engine.setPressed(m.id,false);ctx.services.editor.paintTaster(m);ctx.services.simulation.refreshLive();};
-      const toggle=()=>{m.pressed=!m.pressed;if(ctx.state.engine){ctx.state.engine.setPressed(m.id,m.pressed);if(m.pressed&&ctx.state.engine.setRealtime)ctx.state.engine.setRealtime(true);}ctx.services.editor.paintTaster(m);ctx.services.simulation.refreshLive();};
+      const press=()=>ctx.services.editor.setTaster(m,true);
+      const release=()=>{if(m.pressed)ctx.services.editor.setTaster(m,false);};
+      const toggle=()=>ctx.services.editor.setTaster(m,!m.pressed);
       push.onclick=()=>{if(m.latching)toggle();};
       push.onpointerdown=e=>{if(e.button!==0||m.latching)return;e.preventDefault();push.setPointerCapture(e.pointerId);press();};
       push.onpointerup=()=>{if(!m.latching)release();};push.onpointercancel=()=>{if(!m.latching)release();};push.onlostpointercapture=()=>{if(!m.latching)release();};push.onblur=()=>{if(!m.latching)release();};
@@ -907,7 +907,7 @@ export function createEditor(ctx) {
     });
   }
   function selection(){return ctx.state.modules.filter(m=>ctx.state.selectedIds.has(m.id));}
-  function moduleDragTarget(e){return !e.target.closest('.term,.remove,.push,.wire-hit,.drive-adjust,.emergency-unlock,.selector-knob,.selector-choices,.installation-rocker,.meter-controls,.protection-switch,.protection-actions,.timer-settings,.pot-controls,.motion-test,[data-terminal-bridge],[data-note-resize],input,select,textarea,[contenteditable="true"]');}
+  function moduleDragTarget(e){return !e.target.closest('.term,.remove,.push,.wire-hit,.drive-adjust,.emergency-unlock,.selector-knob,.selector-choices,.installation-rocker,.meter-controls,.protection-switch,.overload-reset,.protection-actions,.timer-settings,.pot-controls,.motion-test,[data-terminal-bridge],[data-note-resize],input,select,textarea,[contenteditable="true"]');}
   function startModuleDrag(m,e,toggleOnTap=false,preserveOnTap=false){
     ctx.services.editor.cancel();ctx.services.editor.selectModule(m.id);
     const entries=m.locked?[]:ctx.services.editor.selectedMovable().map(m=>({m,x:m.x,y:m.y}));
@@ -1026,6 +1026,7 @@ export function createEditor(ctx) {
     if(m.type==='motion')return [['Versorgung',m.nomV+' V '+(m.nomV===24?'DC':'AC')],['Eingang','L / +24 · N / 0 V'],['Ausgang','OUT / L′ · geschaltete Versorgung'],['Nachlauf',m.motionDelay+' s · nachtriggerbar']];
     if(m.type==='note')return [['Darstellung',m.noteStyle==='label'?'Beschriftungsstreifen':m.noteStyle==='frame'?'Markierungsrahmen':'Notizzettel'],['Position',m.locked?'Gesperrt':'Verschiebbar'],...(m.noteStyle==='card'?[]:[['Größe',m.noteWidth+' × '+m.noteHeight+' px']])];
 
+    if(m.type==='staircase')return [['Versorgung','L / N · 230 V'],m.threeWire?['Taster und Lampe','S/L′ · gemeinsamer Draht']:['Taster / Lampe','T / L′'],['Betriebsart',ctx.services.editor.staircaseSetting(m)],['Nachschaltbar',m.threeWire?'Nein · Dreileiter':'Ja · Vierleiter']];
     return m.type==='timer'?[['Spule','A1 / A2 · '+(m.nomV||24)+' V'],['Gemeinsam','15'],['Ruhe','15–16'],['Arbeit','15–18'],['Funktion',ctx.config.timerModes[m.timerMode]||ctx.config.timerModes[0]]]:m.type==='contactor'?[['Leistung','1–2 · 3–4 · 5–6'],['Hilfskontakt','13–14 NO'],['Spule','A1+ / A2− · '+(m.nomV||24)+' V']]:m.type==='auxiliary'?[['Gekoppelt an',m.parent],['Schließer','53–54 · 83–84'],['Öffner','61–62 · 71–72'],['Eigene Spule','Keine']]:m.type==='psu'?[['Ausgang',ctx.services.editor.fmtV(m.voltage)+' V'],['Klemmen','+24 / 0 V']]:m.type==='mains'?[['U_LL',ctx.services.editor.fmtV(m.voltage)+' V'],['U_LN',ctx.services.editor.fmtV(m.voltage/Math.sqrt(3))+' V'],['Frequenz','50 Hz'],['Klemmen','L1 / L2 / L3 / N / PE'],['N–PE','intern verbunden']]:m.type==='lineardrive'?[['Motor','24 V DC · umpolbar'],['B1 / B2 / B3','Links / Mitte / rechts'],['Wechsler','11–12 Ruhe · 11–14 aktiv'],['B6 / B7','Inkrementalgeber · Rechteck'],['Richtung','Rechts: B6 vor B7 · Links: B7 vor B6'],['Versorgung','24 V nur für den Geber'],['Modell','10 s bei Nennspannung · 20 Takte'],['PE','Separate Gehäuseklemme']]:m.type==='acmotor'?[['Nennspannung',m.nominalDelta?'400 V Δ / 690 V Y':'400 V 3~'],['Nennleistung',(m.ratedKw||1.5)+' kW'],['Wirkungsgrad',Math.round((m.eta||0.8)*100)+' %'],['Zuleitung','U1 · V1 · W1'],['Wicklung',motorWiringModes[m.motorConnection]||'U2 · V2 · W2'],['PE','Gehäuse, nicht an der Wicklung']]:(m.type==='motor'||ctx.services.editor.isLight(m))?[['Nennspannung',(m.nomV||24)+' V'],['Nennleistung',(m.nomP||50)+' W']].concat(m.type==='pilot'?[['Leuchtfarbe',ctx.config.signalColors[m.signalColor][0]]]:[]):m.type==='selector'?[['Stellung A','13–14 geschlossen'],['Stellung 0','Beide offen'],['Stellung B','23–24 geschlossen'],['Betätigung','Rastend · A / 0 / B']]:m.type==='emergency'?[['Öffner','21–22 NC'],['Schließer','13–14 NO'],['Betätigung','Rastend'],['Rückstellen','Separat entriegeln']]:m.type==='terminal'?[['Klemmen','1 bis '+ctx.services.editor.terminalPoles(m)],['Oben / unten','dieselbe Nummer'],['Rand',ctx.services.editor.terminalSpan(m)===2?'Paare, eine Verbindung':ctx.services.editor.terminalSpan(m)===4?'je 4, eine Verbindung':'keine Brücke']]:m.type==='rail'?[['+24',ctx.services.editor.railScrews(m)+' Schrauben, eine Schiene'],['0 V',ctx.services.editor.railScrews(m)+' Schrauben, getrennt von +24'],['PE',ctx.services.editor.railScrews(m)+' Schrauben, nicht auf 0 V']]:ctx.services.editor.isCombinedTaster(m)?[['Schließer','13–14 NO'],['Öffner','21–22 NC'],['Meldeleuchte',ctx.services.editor.lampTag(m)+' · X1 / X2'],['Tasterfarbe',ctx.config.buttonColors[m.buttonColor][0]],['Leuchtfarbe',ctx.config.signalColors[m.signalColor][0]]]:[['Bauteil',ctx.config.types[m.type]]];
   }
   function refreshInspectorRows(m){
@@ -1103,6 +1104,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const actions=document.createElement('div');actions.className='property-actions';
     if(m.type==='auxiliary'){const owner=document.createElement('button');owner.className='ui-btn';owner.textContent='Hauptschütz bearbeiten';owner.onclick=()=>ctx.services.editor.selectModule(m.parent,true);actions.append(owner);}
     if(ctx.services.editor.isProtection(m)){const test=document.createElement('button');test.className='ui-btn';test.dataset.protection='test';test.title='Mechanische Testauslösung';test.textContent='TEST';test.disabled=!!m.protectionTripped;test.onclick=()=>ctx.services.simulation.operateProtection(m,'test');const reset=document.createElement('button');reset.className='ui-btn';reset.dataset.protection='reset';reset.title='Nach der Auslösung wieder einschaltbereit';reset.textContent='Rückstellen';reset.hidden=!m.protectionTripped;reset.onclick=()=>ctx.services.simulation.operateProtection(m,'reset');actions.append(test,reset);}
+    if(m.type==='overload'){const test=document.createElement('button');test.className='ui-btn';test.dataset.overload='test';test.title='Löst das Relais zur Probe aus';test.textContent='TEST';test.disabled=ctx.state.simMode!=='betrieb'||ctx.services.simulation.overloadTripped(m);test.onclick=()=>ctx.services.simulation.operateOverload(m,'test');actions.append(test);}
     const copy=document.createElement('button');copy.className='ui-btn';copy.textContent='Duplizieren';copy.title='Duplizieren · Strg+D / Cmd+D';copy.disabled=m.type==='auxiliary';copy.onclick=()=>ctx.services.projekt.pastePackage(ctx.services.projekt.copyPackage(m));
     const remove=document.createElement('button');remove.className='ui-btn';remove.textContent='Bauteil löschen';remove.onclick=()=>ctx.services.editor.removeModule(m);actions.append(copy,remove);ctx.dom.$('#devMenu').append(actions);
     ctx.services.editor.renderWires();
@@ -1170,33 +1172,45 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(Number.isFinite(i)){const a=Math.abs(i);bits.push(a>=1?a.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' A':Math.round(a*1000).toLocaleString('de-DE')+' mA');}
     return bits.join(' · ');
   }
-  const otherWireContacts = {
-    start: [['13','14','NO'],['21','22','NC']],
-    stop: [['13','14','NO'],['21','22','NC']],
-    emergency: [['13','14','NO'],['21','22','NC']],
-    overload: [['95','96','NC'],['97','98','NO']],
-    motorprotection: [['13','14','NO'],['21','22','NC']],
-    selector: [['13','14','NO'],['23','24','NO']]
-  };
   function wireEndpoint(key){
-    const separator = key.indexOf('.');
-    if(separator < 0) return {label:key};
-    const id = key.slice(0,separator), pin = key.slice(separator+1);
-    const module = ctx.state.modules.find(m => m.id === id);
-    const badge = ctx.services.editor.term(key)?.parentElement.querySelector('.terminal-label')?.textContent.trim();
-    const label = id+' · '+(/^(A1\+|A2−)$/.test(badge) ? badge : pin);
-    if(!module) return {label};
-    const pairs = module.type === 'relay' ? ctx.services.editor.relayPairs(module)
-      : ctx.config.contacts[module.type] ?? otherWireContacts[module.type] ?? [];
-    const contact = pairs.find(([a,b]) => pin === a || pin === b);
-    if(contact){
-      const [a,b,kind] = contact;
-      return {label, contact:id+': '+(kind === 'NC' ? 'Öffner' : 'Schließer')+' ('+a+'–'+b+')'};
+    key=String(key||'');
+    const m=ctx.state.modules.reduce((found,item)=>key.startsWith(item.id+'.')&&(!found||item.id.length>found.id.length)?item:found,null);
+    const split=key.indexOf('.'),id=m?m.id:split<0?key:key.slice(0,split),pin=key.slice(id.length+1);
+    const result={id,pin,contact:null};
+    if(!m)return result;
+    let pairs=ctx.config.contacts[m.type]||[];
+    if(m.type==='overload')pairs=[['95','96','NC'],['97','98','NO']];
+    if(m.type==='relay')pairs=ctx.services.editor.relayPairs(m);
+    if(['start','stop','emergency'].includes(m.type))pairs=[['13','14','NO'],['21','22','NC']];
+    if(m.type==='selector')pairs=[['13','14','NO'],['23','24','NO']];
+    if(m.type==='timer'){
+      if(pin==='15')result.contact={text:id+': Wechsler (15–16/18)',priority:0};
+      pairs=[['15','16','NC'],['15','18','NO']];
     }
-    if(['contactor','relay','timer'].includes(module.type) && ['A1','A2'].includes(pin)){
-      return {label, role:id+': Spule (A1–A2)'};
+    if(ctx.services.editor.isProtection(m)){
+      const poles=[1,3].includes(Number(m.poles))?Number(m.poles):0;
+      pairs=Array.from({length:poles},(_,i)=>[String(i*2+1),String(i*2+2),'POWER']);
+      if(m.type==='motorprotection')pairs.push(['13','14','NO'],['21','22','NC']);
     }
-    return {label};
+    const index=pairs.findIndex(([a,b])=>pin===a||pin===b),pair=pairs[index];
+    if(pair&&!result.contact){
+      const power=pair[2]==='POWER'||m.type==='contactor'&&index<3;
+      const kind=power?'Leistungskontakt':pair[2]==='NC'?'Öffner':pair[2]==='NO'?'Schließer':'';
+      if(kind)result.contact={text:id+': '+kind+' ('+pair[0]+'–'+pair[1]+')',priority:0};
+    }
+    if(['contactor','relay','timer'].includes(m.type)&&['A1','A2'].includes(pin)){
+      result.contact={text:id+': Spule (A1–A2)',priority:1};
+      if(m.type!=='timer')result.pin=pin+(pin==='A1'?'+':'−');
+    }
+    return result;
+  }
+  function wireCardData(w){
+    const a=ctx.services.editor.wireEndpoint(w.a),b=ctx.services.editor.wireEndpoint(w.b);
+    const known=ctx.config.wirePalette.find(entry=>ctx.services.editor.sameCable(entry[1],w.color));
+    const color=known?known[0].split(' · ')[0]:'Eigene Farbe';
+    // Einen Kontakt vor einer Spule nennen; beide Enden stehen vollständig im Tooltip.
+    const contacts=[a.contact,b.contact].filter(Boolean).sort((left,right)=>left.priority-right.priority);
+    return {a,b,color,description:contacts[0]?.text||'',details:[...new Set(contacts.map(contact=>contact.text))].join(' · ')};
   }
   function renderWires(){
     ctx.dom.$('#clear').disabled=!ctx.state.wires.length;
@@ -1221,14 +1235,9 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(!ctx.state.wires.length){list.innerHTML='<p class="empty">Noch keine Leitungen.</p>';return;}
     if(!rows.length){list.innerHTML=electrical?'<p class="empty">Keine Leitung an diesem Bauteil.</p>':'<p class="empty">Bauteil auswählen oder „Alle Leitungen“ öffnen.</p>';return;}
     rows.forEach(({w,i})=>{
-      const endpoints = [wireEndpoint(w.a), wireEndpoint(w.b)];
-      const connection = endpoints.map(endpoint => endpoint.label).join(' ↔ ');
-      const contacts = endpoints.map(endpoint => endpoint.contact).filter(Boolean);
-      const functions = contacts.length ? contacts : endpoints.map(endpoint => endpoint.role).filter(Boolean);
-      const knownColor = ctx.config.wirePalette.find(([,value]) => ctx.services.editor.sameCable(value,w.color));
-      const color = knownColor?.[0].split(' · ')[0] ?? w.color ?? 'Eigene Farbe';
-      const metadata = [...new Set([color,...functions])].join(' · ');
-
+      const {a,b,color,description,details:contactDetails} = wireCardData(w);
+      const connection = [a,b].map(end => end.pin ? end.id+' · '+end.pin : end.id).join(' ↔ ');
+      const metadata = [color,description].filter(Boolean).join(' · ');
       const row = document.createElement('div');
       row.className = 'wire-item';
       row.style.setProperty('--cable',ctx.services.editor.cablePaint(w.color));
@@ -1236,7 +1245,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       pick.type = 'button';
       pick.className = 'wire-select';
       pick.setAttribute('aria-pressed',String(w === ctx.state.selectedWire));
-      pick.title = [connection,metadata,ctx.state.powered ? wireMeasure(w) : ''].filter(Boolean).join('\n');
+      pick.title = [connection,color,contactDetails,ctx.state.powered ? wireMeasure(w) : ''].filter(Boolean).join('\n');
       const ends = document.createElement('strong');
       ends.textContent = connection;
       const details = document.createElement('small');
@@ -1336,7 +1345,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       ctx.dom.$('#devMotionVoltage').value=String(m.nomV);
     }else if(m.type==='note'){
       note.textContent='Freier Text auf der Montageplatte. Doppelklick öffnet diese Einstellungen. Zeilenumbrüche bleiben erhalten; keine elektrischen Anschlüsse.';
-      fields.innerHTML='<label>Text<textarea id="devNoteText" rows="5" maxlength="1000"></textarea></label><label>Darstellung<select id="devNoteStyle"><option value="card">Notizzettel</option><option value="label">Beschriftungsstreifen</option><option value="frame">Markierungsrahmen</option></select></label><label>Schriftgröße<input id="devNoteSize" type="number" min="12" max="32" value="'+m.noteSize+'"></label><label>Breite<input id="devNoteWidth" type="number" min="120" max="1600" step="10" value="'+m.noteWidth+'"></label><label id="devNoteHeightField">Höhe<input id="devNoteHeight" type="number" min="48" max="1600" step="10" value="'+(m.noteHeight||Math.round(m.el.querySelector('.face').offsetHeight))+'"></label><label id="devNoteTitleToneField">Titelhintergrund<select id="devNoteTitleTone"><option value="transparent">Transparent</option><option value="white">Weiß</option><option value="cream">Creme</option></select></label><label id="devNoteToneField">Papierfarbe<select id="devNoteTone">'+Object.entries(ctx.config.noteTones).map(([key,[name]])=>'<option value="'+key+'">'+name+'</option>').join('')+'</select></label>';
+      fields.innerHTML='<label>Text<textarea id="devNoteText" rows="5" maxlength="1000"></textarea></label><label>Darstellung<select id="devNoteStyle"><option value="card">Notizzettel</option><option value="label">Beschriftungsstreifen</option><option value="frame">Markierungsrahmen</option></select></label><label>Schriftgröße<input id="devNoteSize" type="number" min="12" max="32" value="'+m.noteSize+'"></label><label>Breite<input id="devNoteWidth" type="number" min="120" max="3000" step="10" value="'+m.noteWidth+'"></label><label id="devNoteHeightField">Höhe<input id="devNoteHeight" type="number" min="48" max="1600" step="10" value="'+(m.noteHeight||Math.round(m.el.querySelector('.face').offsetHeight))+'"></label><label id="devNoteTitleToneField">Titelhintergrund<select id="devNoteTitleTone"><option value="transparent">Transparent</option><option value="white">Weiß</option><option value="cream">Creme</option></select></label><label id="devNoteToneField">Papierfarbe<select id="devNoteTone">'+Object.entries(ctx.config.noteTones).map(([key,[name]])=>'<option value="'+key+'">'+name+'</option>').join('')+'</select></label>';
       ctx.dom.$('#devNoteText').value=m.noteText;ctx.dom.$('#devNoteStyle').value=m.noteStyle;ctx.dom.$('#devNoteTone').value=m.noteTone;ctx.dom.$('#devNoteTitleTone').value=m.noteTitleTone;
       const syncNoteStyleFields=()=>{const style=ctx.dom.$('#devNoteStyle').value;ctx.dom.$('#devNoteToneField').hidden=style!=='card';ctx.dom.$('#devNoteHeightField').hidden=style==='card';ctx.dom.$('#devNoteTitleToneField').hidden=style!=='frame';};syncNoteStyleFields();ctx.dom.$('#devNoteStyle').addEventListener('change',syncNoteStyleFields);
     }else if(ctx.services.editor.isProtection(m)){
@@ -1358,6 +1367,11 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       fields.innerHTML='<label>U_LL (V)<input id="devVolt" type="number" min="1" max="690" step="1" value="'+m.voltage+'"></label><div class="presets"><button type="button" class="ui-btn" data-v="400">400 V</button><button type="button" class="ui-btn" data-v="230">230 V</button></div>';
       fields.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{ctx.dom.$('#devVolt').value=b.dataset.v;});
       apply.hidden=false;
+    }else if(m.type==='staircase'){
+      note.textContent=(m.threeWire?'Dreileiter: Taster und Lampen teilen sich einen Draht. Ein Tastendruck während des Nachlaufs startet die Zeit nicht neu.':'Vierleiter: Taster und Lampen haben eigene Drähte. Ein Tastendruck während des Nachlaufs startet die Zeit neu.')+' Bei Dauerlicht bleibt das Licht an, bis du zurückstellst. Eine Änderung startet den Ablauf neu.';
+      fields.innerHTML='<label>Betriebsart<select id="devTimerMode"><option value="0">Nachlauf · T</option><option value="1">Dauerlicht · D</option></select></label><label id="staircaseDelayField">Nachlaufzeit (s)<input id="devDelayOn" type="number" min="0.1" max="3600" step="0.1" value="'+m.delayOn+'"></label>';
+      const mode=ctx.dom.$('#devTimerMode'),syncDelay=()=>{ctx.dom.$('#staircaseDelayField').hidden=mode.value==='1';};
+      mode.value=String(m.timerMode);syncDelay();mode.addEventListener('change',syncDelay);
     }else if(m.type==='timer'){
       note.textContent='A1/A2 ist die Spule. 15 ist der gemeinsame Anschluss des Wechslers, 16 der Öffner, 18 der Schließer. Beide Kontakte sind potenzialfrei und folgen der Zeitfunktion. Blinkbetrieb beginnt mit EIN. Zeiten in Sekunden, Pause friert den Ablauf ein. Eine geänderte Funktion oder Zeit startet den Ablauf neu.';
       fields.innerHTML='<label>Funktion<select id="devTimerMode">'+ctx.config.timerModes.map((text,i)=>'<option value="'+i+'">'+text+'</option>').join('')+'</select></label><label><span id="timerFirstLabel">'+(m.timerMode===3?'EIN-Zeit (s)':m.timerMode===1?'Ausschaltverzögerung (s)':'Einschaltverzögerung (s)')+'</span><input id="devDelayOn" type="number" min="0.01" max="3600" step="0.1" value="'+m.delayOn+'"></label><label id="timerSecondField" '+(m.timerMode<2?'hidden':'')+'><span id="timerSecondLabel">'+(m.timerMode===3?'AUS-Zeit (s)':'Rückfallverzögerung (s)')+'</span><input id="devDelayOff" type="number" min="0.01" max="3600" step="0.1" value="'+m.delayOff+'"></label><label>Spulenspannung (V)<input id="devNomV" type="number" min="1" value="'+m.nomV+'"></label><label>Spulenleistung (W)<input id="devNomP" type="number" min="0.1" step="0.1" value="'+m.nomP+'"></label>';
@@ -1372,8 +1386,8 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       fields.innerHTML='<label>Spulenspannung (V)<input id="devNomV" type="number" min="1" max="400" step="0.1" value="'+m.nomV+'"></label><label>Spulenleistung (VA)<input id="devNomP" type="number" min="0.1" max="200" step="0.1" value="'+m.nomP+'"></label>';
       apply.hidden=false;
     }else if(m.type==='acmotor'){
-      note.textContent='Stern und Dreieck sind intern verschaltet. Mit sechs Klemmen kannst du die Wicklungsenden selbst brücken.';
-      fields.innerHTML='<label>Nennleistung (kW)<input id="devKw" type="number" min="0.12" max="15" step="0.01" value="'+m.ratedKw+'"></label><label>Wirkungsgrad (%)<input id="devEta" type="number" min="50" max="98" step="1" value="'+Math.round(m.eta*100)+'"></label>';
+      note.textContent='Stern und Dreieck sind im Motor fertig verschaltet. Bei 6 Klemmen brückst du U2, V2 und W2 selbst. Die Leitungen an U1, V1, W1 und PE bleiben beim Wechsel erhalten.';
+      fields.innerHTML='<label>Nennleistung (kW)<input id="devKw" type="number" min="0.12" max="18.5" step="0.01" value="'+m.ratedKw+'"></label><label>Wirkungsgrad (%)<input id="devEta" type="number" min="50" max="98" step="1" value="'+Math.round(m.eta*100)+'"></label>';
       fields.innerHTML+='<label class="extension-field">Wicklungsanschluss<select id="devMotorConnection">'+Object.entries(motorWiringModes).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+'</select></label>';
       fields.querySelector('#devMotorConnection').value=m.motorConnection||'external';
       apply.hidden=false;
@@ -1511,7 +1525,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     }
     if(m.type==='note'){
       Object.assign(extra,{noteText:ctx.dom.$('#devNoteText').value,noteStyle:ctx.dom.$('#devNoteStyle').value,noteTone:ctx.dom.$('#devNoteTone').value,noteTitleTone:ctx.dom.$('#devNoteTitleTone').value,noteSize:Number(ctx.dom.$('#devNoteSize').value),noteWidth:Number(ctx.dom.$('#devNoteWidth').value),noteHeight:Number(ctx.dom.$('#devNoteHeight').value)});
-      if(!Number.isFinite(extra.noteSize)||extra.noteSize<12||extra.noteSize>32||!Number.isFinite(extra.noteWidth)||extra.noteWidth<120||extra.noteWidth>1600||extra.noteStyle!=='card'&&(!Number.isFinite(extra.noteHeight)||extra.noteHeight<48||extra.noteHeight>1600)){fail('Schriftgröße 12–32, Breite 120–1600 und Höhe 48–1600 eingeben.');return;}
+      if(!Number.isFinite(extra.noteSize)||extra.noteSize<12||extra.noteSize>32||!Number.isFinite(extra.noteWidth)||extra.noteWidth<120||extra.noteWidth>3000||extra.noteStyle!=='card'&&(!Number.isFinite(extra.noteHeight)||extra.noteHeight<48||extra.noteHeight>1600)){fail('Schriftgröße 12–32, Breite 120–3000 und Höhe 48–1600 eingeben.');return;}
     }
     if(m.type==='junction'){
       extra.boxWidth=Number(ctx.dom.$('#devBoxWidth').value);extra.boxHeight=Number(ctx.dom.$('#devBoxHeight').value);
@@ -1527,6 +1541,10 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(m.type==='timer'){
       timerSettings={timerMode:Number(ctx.dom.$('#devTimerMode').value),delayOn:Number(ctx.dom.$('#devDelayOn').value),delayOff:Number(ctx.dom.$('#devDelayOff').value)};
       if(![0,1,2,3].includes(timerSettings.timerMode)||[timerSettings.delayOn,timerSettings.delayOff].some(t=>!Number.isFinite(t)||t<.01||t>3600)){fail('Zeiten zwischen 0,01 und 3600 Sekunden eingeben.');return;}
+    }
+    if(m.type==='staircase'){
+      timerSettings={timerMode:Number(ctx.dom.$('#devTimerMode').value),delayOn:Number(ctx.dom.$('#devDelayOn').value)};
+      if(!(timerSettings.delayOn>=.1&&timerSettings.delayOn<=3600)){fail('Nachlaufzeit zwischen 0,1 und 3600 Sekunden eingeben.');return;}
     }
     const timerSame=!timerSettings||Object.keys(timerSettings).every(key=>m[key]===timerSettings[key]);
     let protectionSettings=null;
@@ -1764,7 +1782,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     else if(ctx.state.gesture.kind==='selection'){ctx.services.editor.paintSelectionRectangle(e);}
     else if(ctx.state.gesture.kind==='resize-note'){
       const g=ctx.state.gesture,dx=(e.clientX-g.x)/ctx.state.scale,dy=(e.clientY-g.y)/ctx.state.scale,west=g.edge.includes('w'),east=g.edge.includes('e'),north=g.edge.includes('n'),south=g.edge.includes('s');
-      const isBox=g.m.type==='junction',minWidth=isBox?240:120,minHeight=isBox?180:48,width=Math.max(minWidth,Math.min(1600,g.startWidth+(east?dx:west?-dx:0))),height=Math.max(minHeight,Math.min(1600,g.startHeight+(south?dy:north?-dy:0)));
+      const isBox=g.m.type==='junction',minWidth=isBox?240:120,minHeight=isBox?180:48,width=Math.max(minWidth,Math.min(isBox?1600:3000,g.startWidth+(east?dx:west?-dx:0))),height=Math.max(minHeight,Math.min(1600,g.startHeight+(south?dy:north?-dy:0)));
       if(isBox){g.m.boxWidth=Math.round(width);g.m.boxHeight=Math.round(height);}else{g.m.noteWidth=Math.round(width);g.m.noteHeight=Math.round(height);}g.m.x=Math.max(24,Math.min(ctx.config.BOARD_W-24-width,west?g.startX+g.startWidth-width:g.startX));g.m.y=Math.max(61,Math.min(ctx.config.BOARD_H-36-height,north?g.startY+g.startHeight-height:g.startY));
       ctx.services.editor.position(g.m);ctx.services.editor.paintDeviceFace(g.m);if(ctx.dom.$('#devBoxWidth'))ctx.dom.$('#devBoxWidth').value=g.m.boxWidth;if(ctx.dom.$('#devBoxHeight'))ctx.dom.$('#devBoxHeight').value=g.m.boxHeight;if(ctx.dom.$('#devNoteWidth'))ctx.dom.$('#devNoteWidth').value=g.m.noteWidth;if(ctx.dom.$('#devNoteHeight'))ctx.dom.$('#devNoteHeight').value=g.m.noteHeight;ctx.services.editor.scheduleDraw();
     }
@@ -1784,23 +1802,24 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(source)ctx.state.wires.forEach(w=>{if(w.a===source)neighbors.add(w.b);if(w.b===source)neighbors.add(w.a);});
     ctx.dom.board.querySelectorAll('.term').forEach(t=>{const key=t.dataset.key,attached=ctx.state.wires.find(w=>w.a===key||w.b===key);t.classList.toggle('connected',!!attached);t.classList.toggle('pending',source===key);t.classList.toggle('direct-neighbor',neighbors.has(key));t.classList.toggle('wire-target',ctx.state.wireTarget===key&&ctx.services.editor.canConnect(source,key));t.style.setProperty('--cable',ctx.services.editor.cablePaint(attached?.color||ctx.state.color));});
   }
+  // Start und Ziel bleiben im Raster, auch wenn sie am Plattenrand liegen. Sonst endet die Suche nie.
   function routeBetween(a,b,boxes,lane){
     if(boxes.some(r=>[a,b].some(p=>p.x>r.l&&p.x<r.r&&p.y>r.t&&p.y<r.b)))return [];
-    const xs=[...new Set([a.x,b.x,20,ctx.config.BOARD_W-20,...boxes.flatMap(r=>[r.l-lane,r.r+lane])])].filter(x=>x>=8&&x<=ctx.config.BOARD_W-8).sort((a,b)=>a-b);
-    const ys=[...new Set([a.y,b.y,20,ctx.config.BOARD_H-16,...boxes.flatMap(r=>[r.t-lane,r.b+lane])])].filter(y=>y>=8&&y<=ctx.config.BOARD_H-8).sort((a,b)=>a-b);
+    const xs=[...new Set([a.x,b.x,20,ctx.config.BOARD_W-20,...boxes.flatMap(r=>[r.l-lane,r.r+lane])])].filter(x=>x===a.x||x===b.x||x>=8&&x<=ctx.config.BOARD_W-8).sort((a,b)=>a-b);
+    const ys=[...new Set([a.y,b.y,20,ctx.config.BOARD_H-16,...boxes.flatMap(r=>[r.t-lane,r.b+lane])])].filter(y=>y===a.y||y===b.y||y>=8&&y<=ctx.config.BOARD_H-8).sort((a,b)=>a-b);
     const inside=(x,y)=>boxes.some(r=>x>r.l&&x<r.r&&y>r.t&&y<r.b);
     const blocked=(x,y,u,v)=>boxes.some(r=>x===u?x>r.l&&x<r.r&&Math.max(y,v)>r.t&&Math.min(y,v)<r.b:y>r.t&&y<r.b&&Math.max(x,u)>r.l&&Math.min(x,u)<r.r);
-    const start={i:xs.indexOf(a.x),j:ys.indexOf(a.y),dir:'',cost:0,prev:null};
+    const start={i:xs.indexOf(a.x),j:ys.indexOf(a.y),dir:'',cost:0,score:0,prev:null};
     const queue=[start],best=new Map();let end=null;
     while(queue.length){
-      let winner=0;for(let i=1;i<queue.length;i++){const score=n=>n.cost+Math.abs(xs[n.i]-b.x)+Math.abs(ys[n.j]-b.y);if(score(queue[i])<score(queue[winner]))winner=i;}
+      let winner=0;for(let i=1;i<queue.length;i++)if(queue[i].score<queue[winner].score)winner=i;
       const n=queue.splice(winner,1)[0],x=xs[n.i],y=ys[n.j];
       if(x===b.x&&y===b.y){end=n;break;}
       for(const [di,dj,dir] of [[-1,0,'h'],[1,0,'h'],[0,-1,'v'],[0,1,'v']]){
         const i=n.i+di,j=n.j+dj;if(i<0||j<0||i>=xs.length||j>=ys.length)continue;
         const u=xs[i],v=ys[j];if(inside(u,v)||blocked(x,y,u,v))continue;
         const cost=n.cost+Math.abs(x-u)+Math.abs(y-v)+(n.dir&&n.dir!==dir?18:0),key=i+','+j+','+dir;
-        if(best.has(key)&&best.get(key)<=cost)continue;best.set(key,cost);queue.push({i,j,dir,cost,prev:n});
+        if(best.has(key)&&best.get(key)<=cost)continue;best.set(key,cost);queue.push({i,j,dir,cost,score:cost+Math.abs(u-b.x)+Math.abs(v-b.y),prev:n});
       }
     }
     if(!end)return [];
@@ -2509,6 +2528,21 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     ctx.services.editor.paintWireCurrent(ctx.state.lastSnap);
     if(!ctx.config.skipStore)try{localStorage.setItem(ctx.config.CURRENT_STORE,ctx.state.showCurrent?'1':'0');}catch(e){}
   }
+  function setTaster(m,pressed){
+    m.pressed=pressed;
+    ctx.state.engine?.setPressed(m.id,pressed);
+    if(pressed)ctx.state.engine?.setRealtime?.(true);
+    ctx.services.editor.paintTaster(m);
+    ctx.services.simulation.refreshLive();
+  }
+  function toggleInstallationSwitch(m){
+    ctx.services.projekt.remember();
+    m.selection=m.selection===1?0:1;
+    ctx.state.engine?.setSelector?.(m.id,m.selection);
+    ctx.services.editor.paintInstallationSwitch(m);
+    ctx.services.projekt.schedulePersist();
+    ctx.services.simulation.refreshLive();
+  }
   function paintTaster(m){
     if(!m.el)return;
     m.el.classList.toggle('pressed',!!m.pressed);
@@ -2554,8 +2588,10 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     }
     ctx.dom.$('#simReset').disabled=!ready||typeof ctx.state.engine.resetSimulation!=='function';
     ctx.dom.$('#simReset').title=ready&&typeof ctx.state.engine.resetSimulation!=='function'?'CircuitJS-Build mit Reset-Schnittstelle erforderlich':'';
-    const status=ctx.state.latchedFault?'Fehler':!ready?'Nicht verbunden':ctx.state.simMode==='aufbau'?'Aufbau':ctx.state.simMode==='paused'?'Eingefroren':'Betrieb';
-    ctx.dom.$('#simState').textContent=status;ctx.dom.$('#simState').title=status;
+    // Neue Texte nur bis zur Länge von „Nicht verbunden“, sonst den Platzhalter in .sim-state::after anpassen.
+    const [state,status]=ctx.state.latchedFault?['fehler','Fehler']:!ready?['getrennt','Nicht verbunden']:{aufbau:['aufbau','Aufbau'],paused:['paused','Eingefroren']}[ctx.state.simMode]||['betrieb','Betrieb'];
+    const lamp=ctx.dom.$('#simState');lamp.dataset.state=state;
+    if(lamp.textContent!==status){lamp.textContent=status;lamp.title=status;}
     ctx.services.simulation.setEngineTag(ctx.state.latchedFault?'CircuitJS-Fehler':ready?'CircuitJS verbunden':ctx.state.engineImportError||'Keine Verbindung',!!ctx.state.latchedFault||!ready);
     ctx.services.simulation.paintHint();
   }
@@ -2744,7 +2780,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
   }
   function clearSelectionAction() {ctx.services.editor.cancel();ctx.services.editor.clearPick();
   }
-  function inspectorLabel(){const shown=!ctx.dom.workspace.classList.contains('hide-inspector');const btn=ctx.dom.$('#toggleInspector');const text=shown?'Eigenschaften ausblenden':'Eigenschaften einblenden';btn.title=text;btn.setAttribute('aria-label',text);btn.setAttribute('aria-expanded',String(shown));btn.querySelector('.inspector-tab-chevron').style.transform=shown?'':'scaleX(-1)';}
+  function inspectorLabel(){const shown=!ctx.dom.workspace.classList.contains('hide-inspector');const btn=ctx.dom.$('#toggleInspector');const text=shown?'Eigenschaften ausblenden':'Eigenschaften einblenden';btn.title=text+TAB_HINT;btn.setAttribute('aria-label',text);btn.setAttribute('aria-expanded',String(shown));btn.querySelector('.inspector-tab-chevron').style.transform=shown?'':'scaleX(-1)';}
   function bindFold(btnId,panelId){const btn=ctx.dom.$('#'+btnId),panel=ctx.dom.$('#'+panelId);btn.onclick=()=>{const open=btn.getAttribute('aria-expanded')!=='true';btn.setAttribute('aria-expanded',String(open));panel.hidden=!open;};}
   const openWorkshopHelp = ()=>ctx.dom.$('#helpDialog').showModal();
   function closePalettes(){}
@@ -2752,6 +2788,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const shown=!ctx.dom.workspace.classList.contains('hide-parts');
     const text=shown?'Bauteile ausblenden':'Bauteile einblenden';
     [ctx.dom.$('#toggleParts'),ctx.dom.$('#partsTab')].forEach(btn=>{btn.title=text;btn.setAttribute('aria-label',text);btn.setAttribute('aria-expanded',String(shown));});
+    ctx.dom.$('#partsTab').title=text+TAB_HINT;
     ctx.dom.$('#partsTab').querySelector('.parts-tab-chevron').style.transform=shown?'scaleX(-1)':'';
   }
   function toggleParts(){ctx.dom.workspace.classList.toggle('hide-parts');ctx.services.editor.partsLabel();}
@@ -2812,6 +2849,9 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
         m.el.classList.toggle('overload-tripped', !!state?.tripped);
         m.el.querySelector('.overload-state').textContent=text;
         m.el.querySelector('.overload-meter').value=state?.thermal||0;
+        m.el.querySelector('.overload-reset').disabled=!state?.tripped;
+        const test=ctx.dom.$('#devMenu [data-overload="test"]');
+        if(test&&ctx.state.selectedId===m.id)test.disabled=ctx.state.simMode!=='betrieb'||!!state?.tripped;
         label.textContent=text;
       }
       if(m.type==='contactor'||m.type==='auxiliary'||m.type==='relay'){
@@ -2862,7 +2902,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     ctx.dom.$('#simStatus').textContent=ctx.state.latchedFault?ctx.services.simulation.getFaultPresentation(ctx.state.latchedFault).status:ctx.state.simMode==='aufbau'?'Aufbau · Spannung aus':ctx.state.simMode==='paused'?(pulled.length?pulled.join(', ')+' angezogen · eingefroren':'Eingefroren · Spannung bleibt'):!ctx.state.powered?'Betrieb · Spannung aus':pulled.length?'Betrieb · '+pulled.join(', ')+' angezogen':'Betrieb · Spannung an';
     ctx.dom.$('#statusDot').className='status-dot'+(ctx.state.latchedFault?' error':!ctx.state.powered||ctx.state.simMode==='aufbau'||!snap.running?' off':'');
     const flag=ctx.dom.$('#modeFlag');
-    if(flag)flag.textContent=ctx.state.simMode==='aufbau'?'Spannung AUS':ctx.state.simMode==='paused'?'Eingefroren · AN':'Spannung AN';
+    if(flag)flag.textContent=ctx.state.simMode==='aufbau'?'Spannung AUS':'Spannung AN';
     ctx.services.editor.paintWireVoltage(snap);
     ctx.services.editor.paintWireCurrent(snap);
     void contactsSnap;
@@ -2876,7 +2916,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       if(m.type==='note'&&ctx.state.selectedIds.size===1&&['label','frame'].includes(m.noteStyle)&&e.shiftKey){
         if(m.locked){ctx.services.editor.say('Position gesperrt. In den Eigenschaften entsperren.');return;}
         if(!e.repeat||!ctx.state.selectionKeyboard){ctx.services.projekt.remember();ctx.state.selectionKeyboard=true;}
-        m.noteWidth=Math.max(120,Math.min(1600,m.noteWidth+delta[0]));m.noteHeight=Math.max(48,Math.min(1600,(m.noteHeight||Math.round(m.el.querySelector('.face').offsetHeight))+delta[1]));ctx.services.editor.paintDeviceFace(m);ctx.services.editor.move(m,m.x,m.y);
+        m.noteWidth=Math.max(120,Math.min(3000,m.noteWidth+delta[0]));m.noteHeight=Math.max(48,Math.min(1600,(m.noteHeight||Math.round(m.el.querySelector('.face').offsetHeight))+delta[1]));ctx.services.editor.paintDeviceFace(m);ctx.services.editor.move(m,m.x,m.y);
         if(ctx.dom.$('#devNoteWidth'))ctx.dom.$('#devNoteWidth').value=m.noteWidth;if(ctx.dom.$('#devNoteHeight'))ctx.dom.$('#devNoteHeight').value=m.noteHeight;ctx.services.editor.draw();ctx.services.projekt.schedulePersist();
       }else ctx.services.editor.moveSelection(...delta,e.repeat);
     };
@@ -3003,6 +3043,9 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.app-menu,.board-more').forEach(menu=>{menu.open=false;});});
     ctx.dom.$('#toggleParts').onclick=ctx.services.editor.toggleParts;
     ctx.dom.$('#partsTab').onclick=ctx.services.editor.toggleParts;
+    let tabStore=null;
+    if(!ctx.config.skipStore)try{tabStore=localStorage;}catch{}
+    bindSideTabs({workspace:ctx.dom.workspace,viewport:ctx.dom.viewport,tabs:[ctx.dom.$('#partsTab'),ctx.dom.$('#toggleInspector')],store:tabStore});
     ctx.dom.$('#closeParts').onclick=ctx.services.editor.toggleParts;
     ctx.services.editor.partsLabel();
     ctx.dom.$('#partsFilter').addEventListener('input',()=>{
@@ -3031,7 +3074,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     ctx.services.editor.closePalettes();
     const requested=b.dataset.add;
     if(!['note','label','frame','junction','voltmeter','ammeter'].includes(requested)&&!ctx.services.simulation.requestElectricalEdit(()=>b.onclick()))return;
-    ctx.services.projekt.remember();const type=['switch','label','frame'].includes(requested)?(requested==='switch'?'start':'note'):requested,prefix=ctx.services.editor.defaultPrefix(type);
+    ctx.services.projekt.remember();const type=['switch','label','frame'].includes(requested)?(requested==='switch'?'start':'note'):requested,prefix=ctx.services.editor.defaultPrefix(requested==='switch'?requested:type);
     const m={id:ctx.services.editor.nextId(prefix),type,x:Math.max(24,Math.min(ctx.config.BOARD_W-510,(ctx.dom.viewport.clientWidth/2-ctx.state.camera.x)/ctx.state.scale-122)),y:Math.max(61,Math.min(ctx.config.BOARD_H-420,(ctx.dom.viewport.clientHeight/2-ctx.state.camera.y)/ctx.state.scale-170))};
     if(type==='connector')m.ports=Number(b.dataset.ports);
     if(type==='rail')m.railPotential=railTypes[0][0];
@@ -3147,6 +3190,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     isMeter,
     relayPairs,
     paintProtection,
+    staircaseSetting,
     paintTimer,
     paintPot,
     paintMotion,
@@ -3192,7 +3236,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     mountCableButtons,
     renderWireDetails,
     wireMeasure,
-    renderWires,
+    wireEndpoint, wireCardData, renderWires,
     badgeSwatchHtml,
     applyBadgeColor,
     bindBadgeSwatches,
@@ -3277,6 +3321,8 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     paintWireCurrent,
     setShowCurrent,
     paintTaster,
+    setTaster,
+    toggleInstallationSwitch,
     setView,
     renderSimControls,
     renderFaultBanner,

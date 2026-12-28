@@ -5,11 +5,11 @@
   <egtleitung x="608 304 784 304" f="0" role="0" bez="L1" col="#c0392b"/>
   <egtleitung x="848 832 752 832" f="0" role="0" bez="L1" col="#c0392b"/>
   <egtleitung x="784 416 784 304" f="0" role="0" bez="L1" col="#c0392b"/>
-  <EGTWechselschalter x="800 720 896 816" f="0" p="1" des="S1" w="96" h="96"/>
+  <EGTWechselschalter x="800 720 896 816" f="0" p="1" des="Q1" w="96" h="96"/>
   <egtleitung x="608 368 2048 464" f="131072" role="4" bez="PE" col="#c0392b" mids="2048,368"/>
-  <EGTWechselschalter x="1728 720 1824 816" f="0" des="S3" w="96" h="96"/>
+  <EGTWechselschalter x="1728 720 1824 816" f="0" des="Q3" w="96" h="96"/>
   <egtleitung x="608 336 2080 464" f="131072" role="3" bez="N" col="#c0392b"/>
-  <EGTKreuzschalter x="1296 704 1408 816" f="0" des="S2" w="112" h="112"/>
+  <EGTKreuzschalter x="1296 704 1408 816" f="0" des="Q2" w="112" h="112"/>
   <EGTLeuchte x="1984 496 2080 496" f="0" sx="3" sy="3" des="E1" np="60" nv="230"/>
   <EGTAbzweigdose x="1704 259 1824 379" f="0" des="X3"/>
   <egtleitung x="752 832 784 416" f="262144" role="0" bez="L1" col="#c0392b"/>

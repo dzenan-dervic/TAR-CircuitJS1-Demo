@@ -4,7 +4,7 @@
 <x x="32 642 482 642" f="4" si="12" te="Schaltfolge am Bedienfeld: Stern EIN, Netz EIN, Stern AUS, Dreieck EIN."/>
   <EGTDrehstromquelle x="16 720 32 720" f="0" urms="230" fr="50" des="U2"/>
   <EGTSchuetzLeistungskontakte x="240 1232 256 1232" f="1" sx="7" sy="4" des="Q2"/>
-  <EGTDrehstrommotor x="560 1424 816 1424" f="0" rs="3.2020582160225124" rr="6.006619550056023" ls="0.2164149690829008" lr="0.21862328509395085" lm="0.21126223172378414" b="0.0108680097775447" j="0.02" designation="M1" ratedKw="1.5" eta="0.8"/>
+  <EGTDrehstrommotor x="560 1424 816 1424" f="0" rs="3.2020582160225124" rr="6.006619550056023" ls="0.2164149690829008" lr="0.21862328509395085" lm="0.21126223172378414" b="0.0108680097775447" j="0.02" designation="M1" ratedKw="1.5" eta="0.8" pe="1"/>
   <EGTSchuetzLeistungskontakte x="544 1232 560 1232" f="1" sx="7" sy="4" des="Q1"/>
   <EGTSchuetzLeistungskontakte x="912 1232 1024 1296" f="1" sx="7" sy="4" des="Q3"/>
 <w x="112 720 272 720" f="0"/>
@@ -51,8 +51,7 @@
 <w x="944 1456 816 1456" f="0"/>
 <w x="576 1216 608 1216" f="0"/>
 <w x="608 1216 640 1216" f="0"/>
-<egtleitung x="112 848 800 1648" f="0" role="4" bez="PE" col="#5e9d2d" mids="80,848;80,1648"/>
-<ln x="800 1648 880 1648" f="0" te="M1 Gehäuse (PE)"/>
+<egtleitung x="112 848 688 1504" f="0" role="4" bez="PE" col="#5e9d2d" mids="80,848;80,1504"/>
 <x x="1250 700 1700 700" f="4" si="16" te="Bedienfeld zur Schaltfolge"/>
 <x x="1250 730 1700 730" f="4" si="12" te="Drei getrennte 24-V-Steuerzweige zur Demonstration der Tabelle."/>
 <v x="1248 1264 1248 784" f="0" wf="0" maxv="24"/>

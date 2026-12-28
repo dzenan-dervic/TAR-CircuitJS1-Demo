@@ -1591,6 +1591,9 @@
 "SCHUETZ-11 Four Wire"="SCHÜTZ-11 Vierleiter (nachschaltbar)"
 
 "SCHUETZ-11 Three Wire"="SCHÜTZ-11 Dreileiter (nicht nachschaltbar)"
+"Safety notice"="Sicherheitshinweis"
+"Got it"="Verstanden"
+"Simulation only. Not an authorization to work on real 230/400 V installations and no substitute for protective testing."="Nur Simulation. Keine Freigabe für Arbeiten an realen 230/400-V-Anlagen und kein Ersatz für Schutzprüfungen."
 "INST-09 Motion Sensor with Manual Buttons"="INST-09 Bewegungsmelder mit Steuertastern"
 
 "Select / Cancel"="Auswahl / Abbrechen"

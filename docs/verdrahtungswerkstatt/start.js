@@ -1,8 +1,8 @@
 // Erst alle Bereiche verbinden, dann die Oberfläche und die Bridge starten.
-import {createContext} from './zustand.js?v=schutz-bmk';
-import {createEditor} from './editor.js?v=tablet-kompakt-messanzeigen';
-import {createProject} from './projekt.js?v=20261220-werkstatt-anschluesse';
-import {createSimulation} from './simulation.js?v=20261220-drehstrom-industrie';
+import {createContext} from './zustand.js?v=stromkreise';
+import {createEditor} from './editor.js?v=treppenlicht';
+import {createProject} from './projekt.js?v=wechsel-dosen';
+import {createSimulation} from './simulation.js?v=stromkreise';
 
 let started;
 export function bootstrap() {
@@ -18,7 +18,7 @@ export function bootstrap() {
   ctx.services.projekt.loadInitial();
   ctx.services.simulation.connectEngine();
   const help = document.createElement('script');
-  help.src = 'egt-student-help.js?v=20261012d';
+  help.src = 'egt-student-help.js?v=20261226a';
   document.body.append(help);
   return ctx;
 }

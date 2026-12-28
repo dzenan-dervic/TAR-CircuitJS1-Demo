@@ -77,8 +77,10 @@ class EGTSchuetzHilfskontaktElm extends ChipElm implements EGTDesignatable {
     boolean nonLinear() { return true; }
 
     void clampContactNo() {
-	if (contactNo < 1)
-	    contactNo = 1;
+	// 0 = Hauptkontakt 1/2, nur als Schließer
+	int min = isNC() ? 1 : 0;
+	if (contactNo < min)
+	    contactNo = min;
 	if (contactNo > 9)
 	    contactNo = 9;
     }
@@ -90,12 +92,12 @@ class EGTSchuetzHilfskontaktElm extends ChipElm implements EGTDesignatable {
 
     String labTop() {
 	clampContactNo();
-	return String.valueOf(contactNo * 10 + (isNC() ? 1 : 3));
+	return contactNo == 0 ? "1" : String.valueOf(contactNo * 10 + (isNC() ? 1 : 3));
     }
 
     String labBot() {
 	clampContactNo();
-	return String.valueOf(contactNo * 10 + (isNC() ? 2 : 4));
+	return contactNo == 0 ? "2" : String.valueOf(contactNo * 10 + (isNC() ? 2 : 4));
     }
 
     String getChipName() {
@@ -303,8 +305,8 @@ class EGTSchuetzHilfskontaktElm extends ChipElm implements EGTDesignatable {
 	if (n == 1)
 	    return EGTStyle.kontaktartInfo(isNC());
 	if (n == 2)
-	    return new EditInfo("Kontakt-Nr. (1=13/14, 2=23/24, …)",
-			       contactNo, 1, 9).setDimensionless();
+	    return new EditInfo("Kontakt-Nr. (0=1/2, 1=13/14, 2=23/24, …)",
+			       contactNo, 0, 9).setDimensionless();
 	return null;
     }
 

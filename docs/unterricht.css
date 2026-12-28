@@ -25,6 +25,7 @@ a:focus-visible { outline: 3px solid #227b6e; outline-offset: 3px; }
 .lesson-title { font-weight: 650; }
 .workshop-link { flex: none; padding: .35rem .7rem; border-radius: .35rem; background: #e6f0e9; font-size: .9rem; text-decoration: none; }
 .workshop-link:hover { background: #d6e8dd; text-decoration: underline; }
+.safety-notice { margin-top: 1.5rem; padding: .75rem 1rem; border-left: .25rem solid #b45309; background: #fff7ed; color: #5f2f07; }
 @media (max-width: 36rem) {
   main { margin-block: 2rem; }
   .lesson-grid { grid-template-columns: 1fr; }

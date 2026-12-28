@@ -500,6 +500,10 @@ public class UIManager {
 	    verticalPanel.add(workshopLink);
 	}
 
+	if (!hideSidebar)
+	    verticalPanel.add(EGTSafetyNotice.createButton());
+	EGTSafetyNotice.showOnFirstStart();
+
 	verticalPanel.add(iFrame = new Frame("iframe.html"));
 	iFrame.setWidth("100%");
 	iFrame.setHeight("100 px");
@@ -1102,6 +1106,13 @@ public class UIManager {
 	    egtRealtimeButton.setVisible(available);
 	    updateEgtRealtimeButton();
 	}
+    }
+
+    /** Zeitglieder in Simulationszeit brauchen auch in eigenen Schaltungen den Echtzeitknopf. */
+    void offerEgtRealtimeFor(CircuitElm elm) {
+	if (!egtRealtimeAvailable
+		&& (elm instanceof EGTTreppenlichtElm || elm instanceof EGTBewegungsmelderElm))
+	    setEgtRealtimeAvailable(true);
     }
 
     boolean isEgtRealtimeMode() {

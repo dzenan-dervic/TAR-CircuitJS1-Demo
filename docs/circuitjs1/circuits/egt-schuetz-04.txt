@@ -9,7 +9,7 @@
   <EGTSchuetzLeistungskontakte x="240 328 352 392" f="1" sx="7" sy="4" des="Q1"/>
   <EGTSpannungsquelle x="960 208 992 208" f="0" urms="230" fr="50" des="U2"/>
   <EGTSicherung x="1120 272 1168 352" f="1" sx="4" sy="5" des="F2" poles="1" in="6" ch="2"/>
-  <EGTTaster x="1120 496 1184 560" f="0" p="1" mm="true" des="S1" w="64" h="64"/>
+  <EGTTaster x="1120 496 1184 560" f="67108864" p="1" mm="true" des="S1" w="64" h="64"/>
   <EGTSchuetzSpule x="1120 656 1168 704" f="1" sx="3" sy="3" des="Q1" np="15" nv="230" L="10.752297974362593"/>
   <w x="1056 208 1152 208" f="0"/>
   <w x="1152 208 1152 256" f="0"/>

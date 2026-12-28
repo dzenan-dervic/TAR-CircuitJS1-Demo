@@ -26,6 +26,13 @@ export function createSimulation(ctx) {
     if(m.protectionSent)ctx.services.simulation.refreshLive();
     else ctx.services.simulation.scheduleSync();
   }
+  // Der Zustand des Überlastrelais liegt nur in der Simulation. Plan und Platte lesen ihn aus dem nächsten Abbild.
+  const overloadTripped=m=>!!ctx.state.lastSnap?.protections?.[m.id]?.tripped;
+  function operateOverload(m,action){
+    if(!ctx.state.engineOk||!ctx.state.engine?.setProtection?.(m.id,action))return;
+    ctx.services.simulation.refreshLive();
+    ctx.services.editor.say(action==='reset'?m.id+' zurückgestellt. Der Motor läuft erst nach einem neuen Start.':m.id+' ausgelöst. Zum Zurücksetzen „Rückstellen“ drücken.');
+  }
   function triggerMovement(m){
     if(ctx.state.simMode!=='betrieb'||!ctx.state.powered||ctx.state.gesture||ctx.state.pending||ctx.state.handMode||ctx.state.spaceHeld)return;
     if(ctx.state.engine?.triggerMotion?.(m.id))ctx.services.simulation.refreshLive();
@@ -261,7 +268,7 @@ export function createSimulation(ctx) {
   }
   function setEngineTag(text,err){ctx.dom.$('#engineTag').textContent=text;ctx.dom.$('#engineTag').style.color=err?'#be442f':'#56665b';}
   function projectPayload(){
-    return {schema:1,revision:++ctx.state.importSeq,running:false,supplyOn:ctx.state.powered,components:ctx.state.modules.filter(ctx.services.simulation.electricalModule).map(m=>({ports:m.type==='connector'?ctx.services.editor.connectorPorts(m):undefined,resistance:m.resistance,potPosition:m.potPosition,motionDelay:m.motionDelay,threeWire:m.threeWire,motorConnection:m.motorConnection,nominalDelta:m.nominalDelta,timerMode:m.timerMode,delayOn:m.delayOn,delayOff:m.delayOff,ratedCurrent:m.ratedCurrent,characteristic:m.characteristic,protectionOn:m.protectionOn,protectionTripped:m.protectionTripped,protectionReason:m.protectionReason,relayContacts:m.relayContacts,id:m.id,type:m.type,parentId:m.parent||null,parent:m.parent||null,pilotTag:ctx.services.editor.isCombinedTaster(m)?ctx.services.editor.lampTag(m):undefined,designation:m.type==='auxiliary'?m.parent:m.id,slide:m.slide,selection:m.selection,nomV:Number.isFinite(m.nomV)?m.nomV:24,nomP:Number.isFinite(m.nomP)?m.nomP:(m.type==='contactor'?4:50),voltage:Number.isFinite(m.voltage)?m.voltage:24,ratedKw:Number.isFinite(m.ratedKw)?m.ratedKw:1.5,eta:Number.isFinite(m.eta)?m.eta:0.8,poles:ctx.services.editor.isProtection(m)?m.poles:m.type==='terminal'?ctx.services.editor.terminalPoles(m):0,span:m.type==='terminal'?ctx.services.editor.terminalSpan(m):1,terminalVersion:m.type==='terminal'&&m.terminalVersion===2?2:undefined,bridges:m.type==='terminal'&&m.terminalVersion===2?ctx.services.editor.terminalLinks(m):undefined,railPotential:m.type==='rail'?m.railPotential:undefined,singleRail:m.type==='rail'&&!!m.railPotential,screws:m.type==='rail'?ctx.services.editor.railScrews(m):0})),wires:ctx.state.wires.map((w,i)=>({id:'w'+i,a:w.a,b:w.b}))};
+    return {schema:1,revision:++ctx.state.importSeq,running:false,supplyOn:ctx.state.powered,components:ctx.state.modules.filter(ctx.services.simulation.electricalModule).map(m=>({ports:m.type==='connector'?ctx.services.editor.connectorPorts(m):undefined,resistance:m.resistance,potPosition:m.potPosition,motionDelay:m.motionDelay,threeWire:m.threeWire,motorConnection:m.motorConnection,nominalDelta:m.nominalDelta,timerMode:m.timerMode,delayOn:m.delayOn,delayOff:m.delayOff,ratedCurrent:m.ratedCurrent,characteristic:m.characteristic,protectionOn:m.protectionOn,protectionTripped:m.protectionTripped,protectionReason:m.protectionReason,relayContacts:m.relayContacts,id:m.id,type:m.type,parentId:m.parent||null,parent:m.parent||null,pilotTag:ctx.services.editor.isCombinedTaster(m)?ctx.services.editor.lampTag(m):undefined,designation:m.type==='auxiliary'?m.parent:m.id,slide:m.slide,selection:m.selection,nomV:Number.isFinite(m.nomV)?m.nomV:24,nomP:Number.isFinite(m.nomP)?m.nomP:(m.type==='contactor'?4:50),voltage:Number.isFinite(m.voltage)?m.voltage:24,ratedKw:Number.isFinite(m.ratedKw)?m.ratedKw:1.5,cosPhi:Number.isFinite(m.cosPhi)?m.cosPhi:0.8,eta:Number.isFinite(m.eta)?m.eta:0.8,poles:ctx.services.editor.isProtection(m)?m.poles:m.type==='terminal'?ctx.services.editor.terminalPoles(m):0,span:m.type==='terminal'?ctx.services.editor.terminalSpan(m):1,terminalVersion:m.type==='terminal'&&m.terminalVersion===2?2:undefined,bridges:m.type==='terminal'&&m.terminalVersion===2?ctx.services.editor.terminalLinks(m):undefined,railPotential:m.type==='rail'?m.railPotential:undefined,singleRail:m.type==='rail'&&!!m.railPotential,screws:m.type==='rail'?ctx.services.editor.railScrews(m):0})),wires:ctx.state.wires.map((w,i)=>({id:'w'+i,a:w.a,b:w.b}))};
   }
   function scheduleSync(){
     if(!ctx.state.engine||!ctx.state.engineOk)return;
@@ -473,7 +480,7 @@ export function createSimulation(ctx) {
       try{iframe.contentWindow.oncircuitjsloaded=attached;}catch(e){}
       wait(60);
     };
-    iframe.src='circuitjs.html?v=20261220-werkstatt-anschluesse&cct='+encodeURIComponent('$ 768 0.001 10.391247 50 24 50')+'&lang=de&IECGates=true&running=false&editable=false&autoSave=false';
+    iframe.src='circuitjs.html?v=20261227-hinweis&cct='+encodeURIComponent('$ 768 0.001 10.391247 50 24 50')+'&lang=de&IECGates=true&running=false&editable=false&autoSave=false';
   })();
   }
 
@@ -481,6 +488,8 @@ export function createSimulation(ctx) {
     applyProtectionLocal,
     flushProtection,
     operateProtection,
+    operateOverload,
+    overloadTripped,
     triggerMovement,
     electricalModule,
     requestElectricalEdit,

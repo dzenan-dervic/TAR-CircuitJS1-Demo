@@ -742,7 +742,7 @@
       .side { grid-template-columns: 1fr; }
     }
   </style>
-  <link rel="stylesheet" href="egt-student-help.css?v=20261012d" />
+  <link rel="stylesheet" href="egt-student-help.css?v=20261226a" />
 </head>
 <body>
   <script>
@@ -1438,10 +1438,13 @@
   requestAnimationFrame(tick);
 
   function simLoaded() {
+    var previousSim = sim;
     try { sim = iframe.contentWindow.CircuitJS1; } catch (e) { sim = null; }
     linked = !!sim;
     setCjsBadge(linked);
     if (!sim) return;
+    // Bereitschaftshook und Polling können dieselbe Instanz melden.
+    if (sim === previousSim) return;
     real.attach(realMode ? sim : null);
     if (physicalOn()) { real.read(); return; }
     sim.onupdate = function () { readQ(); };
@@ -1501,8 +1504,10 @@
     var simPane = app.querySelector(".sim-pane");
     var handle = document.getElementById("split");
     var drag = false;
+    var layoutMedia = window.matchMedia("(max-width: 980px)");
+    var splitPositions = { wide: null, narrow: null };
     function isVertical() {
-      return window.matchMedia("(max-width: 980px)").matches;
+      return layoutMedia.matches;
     }
     function currentPercent(vertical) {
       var appRect = app.getBoundingClientRect();
@@ -1513,6 +1518,7 @@
       var min = vertical ? 25 : 28;
       var max = vertical ? 70 : 72;
       value = Math.max(min, Math.min(max, value));
+      splitPositions[vertical ? "narrow" : "wide"] = value;
       if (vertical) {
         app.style.gridTemplateRows = value + "% 12px 1fr";
         app.style.gridTemplateColumns = "1fr";
@@ -1562,7 +1568,19 @@
       setSplit(currentPercent(vertical) + delta, vertical);
       e.preventDefault();
     });
-    setSplit(currentPercent(isVertical()), isVertical());
+    function syncOrientation() {
+      stopDrag();
+      var vertical = isVertical();
+      var value = splitPositions[vertical ? "narrow" : "wide"];
+      if (value === null) {
+        app.style.gridTemplateColumns = "";
+        app.style.gridTemplateRows = "";
+        value = currentPercent(vertical);
+      }
+      setSplit(value, vertical);
+    }
+    layoutMedia.addEventListener("change", syncOrientation);
+    syncOrientation();
   })();
   (function themeSwitch() {
     var palettes = ['nacht', 'tag-feld', 'kontrast'];
@@ -1599,6 +1617,6 @@
   })();
 })();
 </script>
-<script src="egt-student-help.js?v=20261012d"></script>
+<script src="egt-student-help.js?v=20261226a"></script>
 </body>
 </html>

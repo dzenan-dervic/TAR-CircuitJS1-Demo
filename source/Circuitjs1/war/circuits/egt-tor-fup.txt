@@ -16,8 +16,8 @@
   <EGTHmiLast x="352 208 352 256" f="4" te="Q4" fkt="Hupe / Störung"/>
   <EGTHmiLast x="416 208 416 256" f="4" te="Q5" fkt="Ampel rot"/>
   <EGTHmiLast x="480 208 480 256" f="4" te="Q6" fkt="Ampel grün"/>
-  <EGTHmiLast x="544 208 544 256" f="4" te="Q7" fkt="P1 grün"/>
-  <EGTHmiLast x="608 208 608 256" f="4" te="Q8" fkt="P2 rot"/>
+  <EGTHmiLast x="544 208 544 256" f="4" te="Q7" fkt="P1 gelb"/>
+  <EGTHmiLast x="608 208 608 256" f="4" te="Q8" fkt="P2 gelb"/>
   <x x="-271 420 -118 423" f="4" si="14" te="FUP I/Q - frei verdrahten"/>
   <EGTFupEingang x="-240 480 -208 512" f="1" ch="1" sps="A1"/>
   <EGTFupEingang x="-240 528 -208 560" f="1" ch="2" sps="A1"/>

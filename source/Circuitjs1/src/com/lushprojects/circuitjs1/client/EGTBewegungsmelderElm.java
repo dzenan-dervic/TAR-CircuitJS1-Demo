@@ -16,7 +16,6 @@ class EGTBewegungsmelderElm extends ChipElm implements EGTDesignatable {
     static final double DEF_NOM_V = 230;
     static final double DEF_DELAY = 3;
     static final double R_ON = 0.05;
-    static final double MAX_WALL_DT = 0.25;
     static final double V_SUPPLY_MIN = 50;
 
     static final int FLAG_POWER_SWITCH = 1 << 23;
@@ -37,7 +36,7 @@ class EGTBewegungsmelderElm extends ChipElm implements EGTDesignatable {
     boolean timedOn;
     boolean powered;
     double waitAccum;
-    long lastWallMs;
+    double lastSimTime = Double.NaN;
     double supplyCurrent;
     double contactCurrent;
     double supplyCurCount, contactCurCount;
@@ -197,30 +196,25 @@ class EGTBewegungsmelderElm extends ChipElm implements EGTDesignatable {
     boolean triggerAt(int mx, int my) {
 	timedOn = true;
 	waitAccum = 0;
-	lastWallMs = System.currentTimeMillis();
+	lastSimTime = sim.t;
 	return true;
     }
 
+    /** Nachlauf in Simulationszeit, wie bei den Zeitrelais (F230). */
     void tickTimer() {
-	long now = System.currentTimeMillis();
-	boolean running = CircuitElm.app != null
-		&& CircuitElm.app.simIsRunning();
+	double now = sim.t;
 	if (!timedOn) {
 	    waitAccum = 0;
-	    lastWallMs = now;
+	    lastSimTime = now;
 	    return;
 	}
-	if (running && lastWallMs != 0) {
-	    double dt = (now - lastWallMs) / 1000.0;
-	    if (dt < 0)
-		dt = 0;
-	    if (dt > MAX_WALL_DT)
-		dt = MAX_WALL_DT;
-	    waitAccum += dt;
+	if (!Double.isNaN(lastSimTime)) {
+	    if (now > lastSimTime)
+		waitAccum += now - lastSimTime;
 	    if (waitAccum >= delay)
 		timedOn = false;
 	}
-	lastWallMs = now;
+	lastSimTime = now;
     }
 
     void reset() {
@@ -231,7 +225,7 @@ class EGTBewegungsmelderElm extends ChipElm implements EGTDesignatable {
 	timedOn = false;
 	powered = false;
 	waitAccum = 0;
-	lastWallMs = 0;
+	lastSimTime = Double.NaN;
 	supplyCurrent = contactCurrent = 0;
     }
 
@@ -257,7 +251,7 @@ class EGTBewegungsmelderElm extends ChipElm implements EGTDesignatable {
                     if (interruption >= MIN_POWER_BREAK && interruption <= MAX_POWER_BREAK) {
                         timedOn = !timedOn;
                         waitAccum = 0;
-                        lastWallMs = System.currentTimeMillis();
+                        lastSimTime = sim.t;
                     } else if (interruption > MAX_POWER_BREAK) {
                         timedOn = false;
                     }

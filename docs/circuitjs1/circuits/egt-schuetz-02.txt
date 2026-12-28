@@ -27,7 +27,7 @@
   <EGTUeberlastHeizleiter x="240 464 352 528" f="1" sx="7" sy="4" des="F3" iset="3.4" tt="5"/>
   <EGTUeberlastKontakt x="1216 384 1264 448" f="3" sx="3" sy="4" des="F3"/>
   <EGTTaster x="1216 480 1280 544" f="262144" p="1" mm="true" des="S0" w="64" h="64" nc="1"/>
-  <EGTTaster x="1216 640 1280 704" f="0" p="1" mm="true" des="S1" w="64" h="64"/>
+  <EGTTaster x="1216 640 1280 704" f="67108864" p="1" mm="true" des="S1" w="64" h="64"/>
   <EGTSchuetzHilfskontakt x="1472 640 1520 704" f="1" sx="3" sy="4" des="Q1" cn="1"/>
   <w x="1248 448 1248 464" f="0"/>
   <w x="1248 592 1408 592" f="0"/>

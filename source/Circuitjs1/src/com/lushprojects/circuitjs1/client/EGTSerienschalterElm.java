@@ -21,6 +21,7 @@ class EGTSerienschalterElm extends SwitchElm implements EGTDesignatable {
 
     String designation = "S";
     String note = "";
+    final EGTKennbuchstabe kennbuchstabe = new EGTKennbuchstabe(this);
 
     public String egtDesignation() { return designation; }
     public void setEgtDesignation(String d) {
@@ -38,6 +39,7 @@ class EGTSerienschalterElm extends SwitchElm implements EGTDesignatable {
 
     public EGTSerienschalterElm(int xx, int yy) {
 	super(xx, yy);
+	designation = "Q1"; // Standard nur beim Neusetzen, gespeicherte Schalter behalten ihren Namen
 	momentary = false;
 	position = 0;
 	x2 = xx + 80;
@@ -119,7 +121,7 @@ class EGTSerienschalterElm extends SwitchElm implements EGTDesignatable {
 
     void undumpXml(XMLDeserializer xml) {
 	super.undumpXml(xml);
-	designation = xml.parseStringAttr("des", designation);
+	designation = xml.parseStringAttr("des", "S");
 	note = EGTNote.undumpXml(xml, note);
 	int w = (int) xml.parseDoubleAttr("w", Math.abs(x2 - x));
 	int h = (int) xml.parseDoubleAttr("h", Math.abs(y2 - y));
@@ -407,8 +409,10 @@ class EGTSerienschalterElm extends SwitchElm implements EGTDesignatable {
 	    return noteEi;
 	n = EGTNote.shiftAfter(n, 1);
 	if (n == 0)
-	    return new EditInfo("Bezeichnung", designation);
+	    return kennbuchstabe.bezeichnung();
 	if (n == 1)
+	    return kennbuchstabe.auswahl();
+	if (n == 2)
 	    return EditInfo.createCheckbox(Locale.LS("Übersichtsdarstellung"),
 					  uebersicht());
 	return null;
@@ -420,7 +424,9 @@ class EGTSerienschalterElm extends SwitchElm implements EGTDesignatable {
 	n = EGTNote.shiftAfter(n, 1);
 	if (n == 0)
 	    designation = ei.textf.getText();
-	if (n == 1) {
+	if (n == 1)
+	    kennbuchstabe.uebernehmen(ei);
+	if (n == 2) {
 	    flags = ei.changeFlag(flags, EGTStyle.FLAG_UEBERSICHT);
 	    allocPosts();
 	    allocNodes();

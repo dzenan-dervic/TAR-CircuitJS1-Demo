@@ -63,8 +63,49 @@ public class JSInterface {
 	if (app.elmList.isEmpty())
 	    return false;
 	app.menus.dotsCheckItem.setState(true);
+	// Der Rahmen nimmt keine Eingaben an. Das Schloss im Bild würde nur die Bedienung gesperrt wirken lassen.
+	app.menus.noEditCheckItem.setState(false);
+	app.repaint();
 	workbenchSetRealtime(true);
 	return true;
+    }
+
+    /** Betriebsmittel unter dem Bildpunkt als "Art|Kennzeichen|Wippe", sonst null. Ändert nichts. */
+    String referenceControlAt(int screenX, int screenY) {
+	int x = app.mouse.inverseTransformX(screenX), y = app.mouse.inverseTransformY(screenY);
+	int reach = (int) Math.min(24, 8 / app.transform[0]);
+	String found = null;
+	double nearest = Double.MAX_VALUE;
+	for (CircuitElm e : app.elmList) {
+	    String kind;
+	    Rectangle area;
+	    if (e instanceof EGTTasterElm) kind = "button";
+	    else if (e instanceof EGTAusschalterElm || e instanceof EGTSerienschalterElm
+		    || e instanceof EGTWechselschalterElm || e instanceof EGTKreuzschalterElm) kind = "switch";
+	    else if (e instanceof EGTSicherungElm) kind = "breaker";
+	    else if (e instanceof EGTUeberlastHeizleiterElm || e instanceof EGTUeberlastKontaktElm) kind = "overload";
+	    else continue;
+	    area = "overload".equals(kind) ? overloadArea(e)
+		    : e instanceof SwitchElm ? ((SwitchElm) e).getSwitchRect() : e.getBoundingBox();
+	    if (x < area.x - reach || x > area.x + area.width + reach
+		    || y < area.y - reach || y > area.y + area.height + reach) continue;
+	    double dx = x - area.x - area.width / 2., dy = y - area.y - area.height / 2.;
+	    double distance = dx * dx + dy * dy;
+	    if (distance >= nearest) continue;
+	    nearest = distance;
+	    found = kind + "|" + ((EGTDesignatable) e).egtDesignation() + "|" + (dx < 0 ? 1 : 2);
+	}
+	return found;
+    }
+
+    /** Nur das Symbol. Der volle Rahmen reicht mit der Beschriftung über benachbarte Taster. */
+    private static Rectangle overloadArea(CircuitElm e) {
+	int b[] = new int[4];
+	if (e instanceof EGTUeberlastHeizleiterElm)
+	    ((EGTUeberlastHeizleiterElm) e).boxBounds(b);
+	else
+	    ((EGTUeberlastKontaktElm) e).boxBounds(b);
+	return new Rectangle(b[0], b[1], b[2] - b[0], b[3] - b[1]);
     }
 
     void setReferencePressed(String designation, boolean pressed) {
@@ -101,6 +142,13 @@ public class JSInterface {
         app.repaint();
     }
 
+    void setReferenceStaircase(String id, double delay, boolean permanent) {
+        for (CircuitElm e : app.elmList)
+            if (e instanceof EGTTreppenlichtElm && id.equals(((EGTDesignatable)e).egtDesignation()))
+                ((EGTTreppenlichtElm)e).configure(delay, permanent);
+        app.repaint();
+    }
+
     void resumeReferenceRelay(String id, boolean powered, boolean on, double elapsed) {
         for (CircuitElm e : app.elmList) {
             if (!(e instanceof EGTDesignatable) || !id.equals(((EGTDesignatable)e).egtDesignation()))
@@ -120,7 +168,7 @@ public class JSInterface {
                 timer.timedOn = on;
                 timer.coilOn = powered;
                 timer.waitAccum = elapsed;
-                timer.lastWallMs = System.currentTimeMillis();
+                timer.lastSimTime = app.sim.t;
                 seedReferenceHold(timer.hold, powered, timer.nom_v / timer.resistance);
             } else if (e instanceof EGTSchuetzSpuleElm) {
                 EGTSchuetzSpuleElm coil = (EGTSchuetzSpuleElm)e;
@@ -145,6 +193,16 @@ public class JSInterface {
 		    breaker.setReferenceState(state);
 	    }
 	}
+	app.repaint();
+    }
+
+    void setReferenceOverload(String designation, boolean tripped) {
+	for (CircuitElm element : app.elmList) {
+	    if (element instanceof EGTUeberlastHeizleiterElm
+		    && designation.equals(((EGTUeberlastHeizleiterElm) element).egtDesignation()))
+		((EGTUeberlastHeizleiterElm) element).setReferenceTripped(tripped);
+	}
+	app.needAnalyze();
 	app.repaint();
     }
 
@@ -230,6 +288,10 @@ public class JSInterface {
                 prepare: $entry(function() { return that.@com.lushprojects.circuitjs1.client.JSInterface::prepareReference()(); }),
 		setPressed: $entry(function(id, pressed) { that.@com.lushprojects.circuitjs1.client.JSInterface::setReferencePressed(Ljava/lang/String;Z)(id, !!pressed); }),
 		setBreaker: $entry(function(id, state) { that.@com.lushprojects.circuitjs1.client.JSInterface::setReferenceBreaker(Ljava/lang/String;Ljava/lang/String;)(id, state); }),
+		setOverload: $entry(function(id, tripped) { that.@com.lushprojects.circuitjs1.client.JSInterface::setReferenceOverload(Ljava/lang/String;Z)(id, !!tripped); }),
+		controlAt: $entry(function(x, y) { return that.@com.lushprojects.circuitjs1.client.JSInterface::referenceControlAt(II)(x|0, y|0); }),
+		// value: Nachlauf in Sekunden oder "dauer"
+		setStaircase: $entry(function(id, value) { that.@com.lushprojects.circuitjs1.client.JSInterface::setReferenceStaircase(Ljava/lang/String;DZ)(id, value === 'dauer' ? 3 : +value, value === 'dauer'); }),
 		reset: $entry(function() { that.@com.lushprojects.circuitjs1.client.JSInterface::resetReference()(); }),
 		pan: $entry(function(dx, dy) { that.@com.lushprojects.circuitjs1.client.JSInterface::panReference(DD)(dx, dy); }),
 		zoom: $entry(function(factor, x, y) { that.@com.lushprojects.circuitjs1.client.JSInterface::zoomReference(DII)(factor, x, y); }),

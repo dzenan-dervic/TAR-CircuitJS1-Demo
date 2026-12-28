@@ -4,10 +4,10 @@
   <x x="480 96 816 96" f="4" si="13" te="Hauptstromkreis 230 V AC"/>
   <v x="64 432 64 192" f="0" wf="0" maxv="24"/>
   <EGTSpannungsquelle x="416 192 448 192" f="0" urms="230" fr="50" des="U1"/>
-  <EGTTaster x="208 256 272 320" f="0" p="1" mm="true" des="S1" w="64" h="64"/>
+  <EGTTaster x="208 256 272 320" f="67108864" p="1" mm="true" des="S1" w="64" h="64"/>
   <EGTSchuetzSpule x="208 384 256 432" f="1" sx="3" sy="3" des="Q1" np="2" nv="24"/>
   <EGTSicherung x="624 256 688 336" f="1" sx="4" sy="5" des="F1" poles="1" in="6" ch="1"/>
-  <EGTSchuetzHilfskontakt x="624 368 672 432" f="1" sx="3" sy="4" des="Q1" cn="1"/>
+  <EGTSchuetzHilfskontakt x="624 368 672 432" f="1" sx="3" sy="4" des="Q1" cn="0"/>
   <EGTLeuchte x="624 512 720 512" f="0" sx="3" sy="3" des="E1" np="60" nv="230"/>
   <w x="64 192 240 192" f="0"/>
   <w x="240 192 240 240" f="0"/>

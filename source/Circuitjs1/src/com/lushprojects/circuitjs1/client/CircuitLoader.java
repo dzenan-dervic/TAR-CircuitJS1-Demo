@@ -78,16 +78,24 @@ public class CircuitLoader {
     }
 
     public void readCircuit(String text, int flags) {
-        if (text.startsWith("<")) {
-	    if ((flags & RC_RETAIN) == 0)
-		clearCircuit();
-            XMLDeserializer xml = new XMLDeserializer(app);
-            xml.readCircuit(text, flags);
-            return;
-        }
-        readCircuit(text.getBytes(), flags);
-        if ((flags & RC_KEEP_TITLE) == 0) {
-            app.setCircuitTitle(null);
+        // Erst die gespeicherten Zeitparameter laden, danach den gewählten Echtzeitmodus zurückholen.
+        boolean restoreRealtime = (flags & RC_RETAIN) == 0 && app.ui.isEgtRealtimeMode();
+        if (restoreRealtime)
+            app.ui.setEgtRealtimeMode(false);
+        try {
+            if (text.startsWith("<")) {
+                if ((flags & RC_RETAIN) == 0)
+                    clearCircuit();
+                XMLDeserializer xml = new XMLDeserializer(app);
+                xml.readCircuit(text, flags);
+            } else {
+                readCircuit(text.getBytes(), flags);
+                if ((flags & RC_KEEP_TITLE) == 0)
+                    app.setCircuitTitle(null);
+            }
+        } finally {
+            if (restoreRealtime)
+                app.ui.setEgtRealtimeMode(true);
         }
     }
 
@@ -239,6 +247,8 @@ public class CircuitLoader {
             WireElm.connectStraightWireJunctions(app.elmList);
         if ((flags & RC_DEFAULT_SPEED) != 0)
             app.ui.speedBar.setValue(UIManager.DEFAULT_SIMULATION_SPEED);
+        for (int i = 0; i < app.elmList.size(); i++)
+            app.ui.offerEgtRealtimeFor(app.elmList.get(i));
         if (realtimeOnLoad) {
             realtimeOnLoad = false;
             app.ui.setEgtRealtimeMode(true);

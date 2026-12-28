@@ -64,7 +64,8 @@ class EGTDesignation {
 	Class cls = self.getClass();
 	for (int i = 0; i < list.size(); i++) {
 	    CircuitElm ce = list.elementAt(i);
-	    if (ce == self || (ce.getClass() != cls && !(isProtection(self) && isProtection(ce))))
+	    if (ce == self || (ce.getClass() != cls && !(isProtection(self) && isProtection(ce))
+		    && !isLightSwitch(self) && !isLightSwitch(ce)))
 		continue;
 	    if (!(ce instanceof EGTDesignatable))
 		continue;
@@ -77,6 +78,12 @@ class EGTDesignation {
 	    if (n <= MAX_N)
 		used[n] = true;
 	}
+    }
+
+    /** Lichtschalter teilen sich Q mit den Schützen und S mit den Tastern. */
+    static boolean isLightSwitch(CircuitElm element) {
+	return element instanceof EGTAusschalterElm || element instanceof EGTWechselschalterElm
+		|| element instanceof EGTKreuzschalterElm || element instanceof EGTSerienschalterElm;
     }
 
     static boolean isProtection(CircuitElm element) {

@@ -454,10 +454,12 @@ public class WireRouter {
 	);
 
 	// Best known g-score for each (r,c,dir) state
-	Map<String, Double> gScore = new HashMap<>();
+	double[] gScore = new double[rows * cols * 5];
+	Arrays.fill(gScore, Double.POSITIVE_INFINITY);
 
-	// cameFrom: predecessor for path reconstruction
-	Map<String, String> cameFrom = new HashMap<>();
+	// cameFrom: predecessor for path reconstruction, -1 = start
+	int[] cameFrom = new int[gScore.length];
+	Arrays.fill(cameFrom, -1);
 
 	// We'll track visited states loosely via gScore
 
@@ -469,7 +471,7 @@ public class WireRouter {
 	for (int d : new int[]{UP, DOWN, LEFT, RIGHT}) {
 	    if (!canMoveTo(startR + dr(d), startC + dc(d), d)) continue;
 
-	    String key = key(startR, startC, d);
+	    int key = key(startR, startC, d);
 	    
 	    double initG = 0.0;
 	    
@@ -489,7 +491,7 @@ public class WireRouter {
 	    Node startNode = new Node(startR, startC, d, initG, initG + h);
 	    
 	    openSet.offer(startNode);
-	    gScore.put(key, initG);
+	    gScore[key] = initG;
 	}
 
 
@@ -498,21 +500,18 @@ public class WireRouter {
 	while (!openSet.isEmpty()) {
 	    Node current = openSet.poll();
 
-	    String currKey = key(current.r, current.c, current.dir);
+	    int currKey = key(current.r, current.c, current.dir);
 
 	    // Skip if we already found a better way to this exact state
-	    if (current.gScore > gScore.getOrDefault(currKey, Double.POSITIVE_INFINITY)) {
+	    if (current.gScore > gScore[currKey]) {
 		continue;
 	    }
 
 	    if (current.r == goalR && current.c == goalC) {
-		// We can return immediately if we want any path,
-		// but to get the lowest-cost path we continue until queue is empty
-		if (bestGoalNode == null || current.gScore < bestGoalNode.gScore) {
-		    bestGoalNode = current;
-		}
-		// Optional: early exit if you accept first-found goal
-		// if (turnPenalty == 0) return reconstruct(...); // when no turns, first is optimal
+		// The Manhattan estimate never exceeds the real cost, so the first goal taken
+		// from the queue is already the cheapest. Continuing would scan the whole grid.
+		bestGoalNode = current;
+		break;
 	    }
 
 	    for (int[] neigh : neighbors(current.r, current.c)) {
@@ -527,13 +526,13 @@ public class WireRouter {
 		    }
 		}
 
-		String nKey = key(nr, nc, moveDir);
+		int nKey = key(nr, nc, moveDir);
 		double tentG = current.gScore + moveCost;
 
-		double bestKnownG = gScore.getOrDefault(nKey, Double.POSITIVE_INFINITY);
+		double bestKnownG = gScore[nKey];
 		if (tentG < bestKnownG) {
-		    cameFrom.put(nKey, currKey);
-		    gScore.put(nKey, tentG);
+		    cameFrom[nKey] = currKey;
+		    gScore[nKey] = tentG;
 		    double h = manhattan(nr, nc, goalR, goalC);
 		    double f = tentG + h;
 
@@ -550,12 +549,13 @@ public class WireRouter {
 
 	// Reconstruct full path in grid coords
 	List<int[]> fullPath = new ArrayList<>();
-	String currentKey = key(bestGoalNode.r, bestGoalNode.c, bestGoalNode.dir);
-	while (currentKey != null) {
-	    int[] pos = parseKey(currentKey);
-	    fullPath.add(0, new int[]{pos[0], pos[1]});
-	    currentKey = cameFrom.get(currentKey);
+	int currentKey = key(bestGoalNode.r, bestGoalNode.c, bestGoalNode.dir);
+	while (currentKey >= 0) {
+	    int cell = currentKey / 5;
+	    fullPath.add(new int[]{cell / cols, cell % cols});
+	    currentKey = cameFrom[currentKey];
 	}
+	Collections.reverse(fullPath);
 
 	// Compress to minimal corners, then convert to pixel Points
 	List<int[]> compressed = compressPath(fullPath);
@@ -700,17 +700,8 @@ public class WireRouter {
         return list;
     }
 
-    private String key(int r, int c, int d) {
-        return r + "," + c + "," + d;
-    }
-
-    private int[] parseKey(String key) {
-        String[] parts = key.split(",");
-        return new int[]{
-            Integer.parseInt(parts[0]),  // row
-            Integer.parseInt(parts[1]),  // col
-            Integer.parseInt(parts[2])   // dir
-        };
+    private int key(int r, int c, int d) {
+        return (r * cols + c) * 5 + d;
     }
 
     // ─── Optional: for testing / debugging ─────────────────────────────────────

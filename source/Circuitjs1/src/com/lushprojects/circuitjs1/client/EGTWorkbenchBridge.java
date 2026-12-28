@@ -64,6 +64,7 @@ class EGTWorkbenchBridge {
     final HashMap<CircuitElm, String> layoutSymbols = new HashMap<>();
     final HashMap<String, ArrayList<Point>> manualRoutes = new HashMap<>();
     final LinkedHashSet<RoutedWireElm> pendingRoutes = new LinkedHashSet<>();
+    private EGTKlemmenblockElm draggedBlock;
     HashMap<String, EGTWorkbenchMotorProtectionElm> motorProtectors;
     HashMap<String, EGTWorkbenchBreakerElm> breakers;
     HashMap<String, EGTWorkbenchPotElm> potentiometers;
@@ -201,6 +202,14 @@ class EGTWorkbenchBridge {
         if (!"on".equals(action) && !"off".equals(action) && !"reset".equals(action) && !"test".equals(action)) return false;
         EGTWorkbenchMotorProtectionElm m = motorProtectors.get(id);
         EGTWorkbenchBreakerElm b = breakers.get(id);
+        EGTUeberlastHeizleiterElm relay = overloadRelays.get(id);
+        if (relay != null) {
+            if ("reset".equals(action)) relay.clearTrip();
+            else if ("test".equals(action)) relay.trip();
+            else return false;
+            app.needAnalyze(); app.repaint();
+            return true;
+        }
         if (m == null && b == null) return false;
         if (m != null) {
             if ("off".equals(action)) m.switchedOn = false;
@@ -294,8 +303,20 @@ class EGTWorkbenchBridge {
 	app.ui.setEgtRealtimeMode(true);
     }
 
+    /** Ohne Spannung fallen Schütze und Relais ab; der Stromstoßschalter und Auslösungen bleiben. */
+    private void dropHeldDevices() {
+	for (EGTLeistungsschuetzElm k : contactors.values()) k.reset();
+	for (EGTSchuetzSpuleElm k : relays.values()) k.reset();
+	for (EGTZeitrelaisSpuleElm t : timers.values()) t.reset();
+	for (EGTTreppenlichtElm t : staircaseTimers.values()) t.reset();
+	for (EGTGleichstrommotorElm m : motors.values()) m.reset();
+	for (EGTDrehstrommotorElm m : acMotors.values()) { m.speed = 0; m.filteredSpeed = 0; }
+	EGTSchuetzLink.refresh(app.sim);
+    }
+
     void setSupplyOn(boolean on) {
 	supplyOn = on;
+	if (!on) dropHeldDevices();
 	app.ui.updateWorkbenchLayout(on);
         if (!on) for (EGTWorkbenchMotionElm m : motionDetectors.values()) m.reset();
 	for (String id : psus.keySet()) {
@@ -563,7 +584,7 @@ class EGTWorkbenchBridge {
         for (String id : staircaseTimers.keySet()) {
             if (!first) sb.append(','); first = false;
             EGTTreppenlichtElm timer = staircaseTimers.get(id);
-            boolean waiting = timer.timedOn && !timer.coilOn;
+            boolean waiting = timer.timedOn && !timer.coilOn && !timer.dauerlicht;
             sb.append('"').append(esc(id)).append("\":{\"powered\":").append(timer.coilOn);
             sb.append(",\"on\":").append(timer.contactClosed()).append(",\"waiting\":").append(waiting);
             sb.append(",\"remaining\":").append(jsonNum(waiting ? Math.max(0, timer.delay - timer.waitAccum) : 0));
@@ -791,12 +812,12 @@ class EGTWorkbenchBridge {
 	app.loader.clearCircuit();
 	layoutSymbols.clear();
 	pendingRoutes.clear();
-	ArrayList<CircuitElm[]> terminalBridges = new ArrayList<>();
+	draggedBlock = null;
 	int n = getLen(components);
 	for (int i = 0; i < n; i++) {
 	    JavaScriptObject component = getAt(components, i);
 	    int start = app.elmList.size();
-	    addComponent(component, wantSupply, wires, terminalBridges);
+	    addComponent(component, wantSupply, wires);
 	    String prefix = getStr(component, "id", "") + ":" + getStr(component, "type", "") + ":";
 	    for (int j = start; j < app.elmList.size(); j++) {
 		CircuitElm element = app.elmList.get(j);
@@ -812,7 +833,6 @@ class EGTWorkbenchBridge {
 	    Term t = terminals.get(key);
 	    t.elm.setPoints();
 	}
-	for (CircuitElm[] bridge : terminalBridges) tiePosts(bridge[0], 0, bridge[1], 0);
 	int nw = getLen(wires);
 	for (int i = 0; i < nw; i++) {
 	    JavaScriptObject w = getAt(wires, i);
@@ -832,8 +852,7 @@ class EGTWorkbenchBridge {
         return false;
     }
 
-    private void addComponent(JavaScriptObject c, boolean wantSupply, JavaScriptObject wires,
-                              ArrayList<CircuitElm[]> terminalBridges) {
+    private void addComponent(JavaScriptObject c, boolean wantSupply, JavaScriptObject wires) {
 	String id = getStr(c, "id", "");
 	String type = getStr(c, "type", "");
 	String designation = getStr(c, "designation", id);
@@ -922,7 +941,7 @@ class EGTWorkbenchBridge {
             EGTTreppenlichtElm timer = new EGTTreppenlichtElm(nextX(), nextY());
             timer.setEgtDesignation(designation);
             if (getBool(c, "threeWire", false)) timer.flags |= EGTTreppenlichtElm.FLAG_THREE_WIRE;
-            timer.delay = Math.max(.1, getNum(c, "delayOn", 3));
+            timer.configure(getNum(c, "delayOn", 3), getNum(c, "timerMode", 0) == 1);
             timer.layoutPins(); timer.allocNodes(); timer.syncEndpoints();
             addElm(timer);
             staircaseTimers.put(id, timer);
@@ -1084,17 +1103,13 @@ class EGTWorkbenchBridge {
             int ports = (int) getNum(c, "ports", 3);
             if (ports != 2 && ports != 3 && ports != 5)
                 throw new IllegalArgumentException("Hebelklemme: 2, 3 oder 5 Leiteranschlüsse erforderlich");
-            String[] keys = new String[ports];
-            for (int i = 0; i < ports; i++) keys[i] = id + "." + (i + 1);
-            bindCommon(keys);
+            addTerminalBlock(id, designation, "", 40, false, new int[ports]);
             return;
         }
         if ("junction".equals(type)) {
             String[] groups = { "L", "N", "PE", "A", "B" };
             for (String group : groups) {
-                String[] keys = new String[5];
-                for (int i = 0; i < 5; i++) keys[i] = id + "." + group + "." + (i + 1);
-                bindCommon(keys);
+                addTerminalBlock(id + "." + group, designation, group, 40, false, new int[5]);
             }
             return;
         }
@@ -1132,22 +1147,7 @@ class EGTWorkbenchBridge {
 		    bridges[i] = edge == (int)edge ? (int)edge : 0;
 		}
 	    }
-	    int[] owners = terminalGroupOwners(poles, span, bridges);
-	    int slots = (poles * 64 + STEP_X - 1) / STEP_X;
-	    while (placeCol + slots > COLS) bump();
-	    int left = nextX(), top = nextY();
-	    EGTReihenklemmeElm previous = null;
-	    for (int i = 0; i < poles; i++) {
-	        EGTReihenklemmeElm terminal = new EGTReihenklemmeElm(left + i * 64, top);
-	        terminal.designation = designation + ":" + (i + 1);
-	        addElm(terminal);
-	        bind(id + "." + (i + 1) + "o", terminal, 0);
-	        bind(id + "." + (i + 1) + "u", terminal, 1);
-	        if (i > 0 && owners[i] == owners[i - 1])
-	            terminalBridges.add(new CircuitElm[] { previous, terminal });
-	        previous = terminal;
-	    }
-	    for (int i = 0; i < slots; i++) bump();
+	    addTerminalBlock(id, designation, "", 64, true, terminalGroupOwners(poles, span, bridges));
 	    return;
 	}
 	if ("rail".equals(type)) {
@@ -1157,12 +1157,12 @@ class EGTWorkbenchBridge {
 	    if (screws > 8)
 		screws = 8;
 	    if (getBool(c, "singleRail", false)) {
-		addPotentialRail(id, designation, getStr(c, "railPotential", ""), screws, terminalBridges);
+		addTerminalBlock(id, designation, getStr(c, "railPotential", ""), 80, false, new int[screws]);
 		return;
 	    }
 	    String[] bars = { "+24", "0V", "PE" };
 	    for (String bar : bars)
-	        addPotentialRail(id + "." + bar, designation, bar, screws, terminalBridges);
+	        addTerminalBlock(id + "." + bar, designation, bar, 80, false, new int[screws]);
 	    return;
 	}
         if ("lamp".equals(type) || "pilot".equals(type)) {
@@ -1250,6 +1250,8 @@ class EGTWorkbenchBridge {
 		kw = EGTDrehstrommotorElm.P_MAX_KW;
 	    m.ratedKw = kw;
 	    m.eta = EGTDrehstrommotorElm.parseEtaToken(eta);
+	    m.cosPhi = EGTDrehstrommotorElm.clampCosPhi(
+		    getNum(c, "cosPhi", EGTDrehstrommotorElm.DEF_COSPHI));
 	    m.setWindingConnection(getStr(c, "motorConnection", "external"));
 	    if (!m.compact()) m.nominalDelta = getBool(c, "nominalDelta", false);
 	    m.applyRatedPower();
@@ -1390,22 +1392,34 @@ class EGTWorkbenchBridge {
 	return points;
     }
 
-    private void routeAutomatically(RoutedWireElm wire) {
+    /** false: kein freier Weg, die Leitung liegt gerade von Klemme zu Klemme. */
+    private boolean routeAutomatically(RoutedWireElm wire) {
 	Point pa = wire.getPost(0), pb = wire.getPost(1);
-	int spacing = 8;
 	// The grid must never round an electrical endpoint away from its terminal.
-	if ((pa.x | pa.y | pb.x | pb.y) % spacing == 0) {
+	// Zwischen dicht gesetzten Bauteilen findet erst das feinere Raster einen Weg.
+	for (int spacing = 8; spacing >= 4; spacing /= 2) {
+	    if ((pa.x | pa.y | pb.x | pb.y) % spacing != 0) continue;
 	    WireRouter router = new WireRouter();
 	    router.initGrid(wire, spacing);
 	    ArrayList<Point> route = router.routeWire(pa.x, pa.y, pb.x, pb.y);
 	    if (route.size() >= 2 && pa.equals(route.get(0)) && pb.equals(route.get(route.size() - 1))) {
 		wire.setPoints(route);
-		return;
+		return true;
 	    }
 	}
+	layDirect(wire);
+	return pa.x == pb.x || pa.y == pb.y;
+    }
+
+    /** Neu zu führende Leitungen vorher abheben, damit ihre alten Wege nichts versperren. */
+    private void liftRoutes(Iterable<RoutedWireElm> wires) {
+	for (RoutedWireElm wire : wires) wire.routePoints = null;
+    }
+
+    private static void layDirect(RoutedWireElm wire) {
 	ArrayList<Point> direct = new ArrayList<>();
-	direct.add(pa);
-	direct.add(pb);
+	direct.add(wire.getPost(0));
+	direct.add(wire.getPost(1));
 	wire.setPoints(direct);
     }
 
@@ -1531,8 +1545,18 @@ class EGTWorkbenchBridge {
 	app.repaint();
     }
 
+    /** Ein Block darf nicht auf ein anderes Bauteil, seine Anschlüsse wären dort nicht erreichbar. */
+    private boolean wouldCover(EGTKlemmenblockElm block, int dx, int dy) {
+	for (CircuitElm other : app.elmList) {
+	    if (other == block || other instanceof WireElm) continue;
+	    if (block.covers(other, dx, dy) && !block.covers(other, 0, 0)) return true;
+	}
+	return false;
+    }
+
     boolean dragSymbol(CircuitElm symbol, int dx, int dy) {
 	if (!canDragSymbol(symbol) || (dx == 0 && dy == 0) || !canMoveSymbol(symbol, dx, dy)) return false;
+	if (symbol instanceof EGTKlemmenblockElm && wouldCover((EGTKlemmenblockElm) symbol, dx, dy)) return false;
 	ArrayList<Point> oldPosts = new ArrayList<>();
 	for (int i = 0; i < symbol.getPostCount(); i++) oldPosts.add(new Point(symbol.getPost(i)));
 	symbol.move(dx, dy);
@@ -1551,6 +1575,7 @@ class EGTWorkbenchBridge {
 	}
 	String key = layoutSymbols.get(symbol);
 	Point previous = layoutOffsets.get(key);
+	if (symbol instanceof EGTKlemmenblockElm) draggedBlock = (EGTKlemmenblockElm) symbol;
 	layoutOffsets.put(key, previous == null ? new Point(dx, dy) : new Point(previous.x + dx, previous.y + dy));
 	return true;
     }
@@ -1559,8 +1584,27 @@ class EGTWorkbenchBridge {
 	for (String key : wireElms.keySet()) {
 	    if (pendingRoutes.contains(wireElms.get(key))) manualRoutes.remove(key);
 	}
-	for (RoutedWireElm wire : pendingRoutes) routeAutomatically(wire);
+	// Fremde Leitungen dürfen nicht über den Balken laufen, das sähe wie eine Verbindung aus.
+	if (draggedBlock != null) {
+	    for (String key : wireElms.keySet()) {
+		RoutedWireElm wire = (RoutedWireElm) wireElms.get(key);
+		if (!manualRoutes.containsKey(key) && draggedBlock.isCrossedBy(wire.routePoints)) pendingRoutes.add(wire);
+	    }
+	    draggedBlock = null;
+	}
+	ArrayList<RoutedWireElm> blocked = new ArrayList<>();
+	liftRoutes(pendingRoutes);
+	for (RoutedWireElm wire : pendingRoutes) if (!routeAutomatically(wire)) blocked.add(wire);
 	pendingRoutes.clear();
+	// Andere Leitungen versperren den Weg: Die eingeklemmten zuerst, danach alle übrigen neu führen.
+	if (!blocked.isEmpty()) {
+	    for (String key : wireElms.keySet()) {
+		RoutedWireElm wire = (RoutedWireElm) wireElms.get(key);
+		if (!manualRoutes.containsKey(key) && !blocked.contains(wire)) blocked.add(wire);
+	    }
+	    liftRoutes(blocked);
+	    for (RoutedWireElm wire : blocked) routeAutomatically(wire);
+	}
 	app.needAnalyze();
 	app.repaint();
     }
@@ -1569,32 +1613,18 @@ class EGTWorkbenchBridge {
 	terminals.put(key, new Term(elm, post));
     }
 
-    private void addPotentialRail(String id, String designation, String potential, int screws,
-                                  ArrayList<CircuitElm[]> terminalBridges) {
-        int spacing = 80;
-        int slots = (screws * spacing + STEP_X - 1) / STEP_X;
+    /** Schiene oder Klemmenblock als ein Bauteil, damit es sich nur als Ganzes verschieben lässt. */
+    private void addTerminalBlock(String id, String designation, String potential, int spacing,
+                                  boolean twoSided, int[] owners) {
+        int slots = (owners.length * spacing + STEP_X - 1) / STEP_X;
         while (placeCol + slots > COLS) bump();
-        int left = nextX(), top = nextY();
-        EGTReihenklemmeElm previous = null;
-        for (int i = 0; i < screws; i++) {
-            EGTReihenklemmeElm terminal = new EGTReihenklemmeElm(left + i * spacing, top);
-            terminal.designation = designation + (potential.length() > 0 ? ":" + potential : "") + ":" + (i + 1);
-            addElm(terminal);
-            bind(id + "." + (i + 1), terminal, 1);
-            if (previous != null) terminalBridges.add(new CircuitElm[] { previous, terminal });
-            previous = terminal;
+        EGTKlemmenblockElm block = new EGTKlemmenblockElm(nextX(), nextY(), designation, potential, spacing, twoSided, owners);
+        addElm(block);
+        for (int i = 0; i < owners.length; i++) {
+            bind(id + "." + (i + 1) + (twoSided ? "o" : ""), block, i);
+            if (twoSided) bind(id + "." + (i + 1) + "u", block, i + owners.length);
         }
         for (int i = 0; i < slots; i++) bump();
-    }
-
-    /** Mehrere Schrauben, ein Knoten. OutputElm trägt den Post, ohne Last. */
-    private void bindCommon(String[] keys) {
-	OutputElm node = new OutputElm(nextX(), nextY());
-	node.x2 = node.x + 32;
-	addElm(node);
-	for (int i = 0; i < keys.length; i++)
-	    bind(keys[i], node, 0);
-	bump();
     }
 
     static int[] terminalGroupOwners(int poles, int span, int[] bridges) {

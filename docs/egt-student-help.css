@@ -19,6 +19,7 @@
 .student-help-step{display:grid;place-items:center;width:44px;height:44px;border:2px solid var(--help-accent);border-radius:50%;font-size:1.25rem;font-weight:700;color:var(--help-ink)}
 .student-help-note{border-left:3px solid var(--help-accent);padding-left:.9rem}
 .student-help-content .student-help-reminder{font-size:13px}
+.student-help-safety{margin:0;padding:.6rem 1.25rem;border-top:1px solid var(--help-line);background:#fff7ed;color:#5f2f07;font-size:13px;line-height:1.45;flex:none}
 .student-help-footer{display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.9rem 1.25rem;border-top:1px solid var(--help-line);flex:none}
 .student-help-footer>div{display:flex;gap:.5rem;margin-left:auto}
 .student-help-legend{margin:1rem 0;display:grid;gap:1rem}

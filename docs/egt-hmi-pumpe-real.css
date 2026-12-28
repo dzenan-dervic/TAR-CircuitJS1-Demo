@@ -36,7 +36,8 @@
 .system-reset { border:1px solid var(--line); border-radius:5px; padding:10px; background:var(--well); color:var(--text); font:inherit; cursor:pointer; }
 .system-reset:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
 .physical-pump .io-row .dot.on-green { background:var(--green); box-shadow:0 0 7px color-mix(in srgb, var(--green) 45%, transparent); }
-.pump-io-legend { margin:0 0 10px; font-size:11px; line-height:1.6; color:var(--muted); }
+.pump-io-legend { display:none; }
+.physical-pump .pump-io-legend { display:block; margin:0 0 10px; font-size:11px; line-height:1.6; color:var(--muted); }
 .cmd:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
 @media (prefers-reduced-motion:reduce) { .water::before, .impeller svg, .pipe::after { animation:none !important; } }
 @media (prefers-reduced-motion:reduce) { .contactor-box .contactor-armature { transition:none; } }
@@ -44,4 +45,6 @@
 .io-row.io-input,.io-row.io-output { display:grid;grid-template-columns:2.5ch minmax(0,1fr) 12px;align-items:center;line-height:1.45; }
 .io-input > .fn,.io-output > .fn { min-width:0;white-space:pre-line;overflow-wrap:anywhere; }
 .physical-pump .grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr)); }
+/* Zwischen 620 und 980 px ist die Anlage zweispaltig zu schmal für die Behälterschilder. */
+@media (max-width:980px) { .physical-pump .grid { grid-template-columns:1fr; } }
 .physical-pump .io { grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); }

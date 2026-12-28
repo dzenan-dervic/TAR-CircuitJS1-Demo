@@ -280,9 +280,9 @@ class EGTZeitrelaisKontaktElm extends ChipElm implements EGTDesignatable {
 
 	    // Wie bei den übrigen EGT-Kontakten: Klemmen horizontal am Post.
 	    EGTStyle.drawPinLabelBeside(g, this, pins[0].post.x,
-					pins[0].post.y, "7", whiteColor);
+					pins[0].post.y, isNC() ? "15" : "17", whiteColor);
 	    EGTStyle.drawPinLabelBeside(g, this, pins[1].post.x,
-					pins[1].post.y, "8", whiteColor);
+					pins[1].post.y, isNC() ? "16" : "18", whiteColor);
 
 	    int[] ab = EGTStyle.drawHousingAnno(g, this, left, top, right,
 		    bottom, whiteColor, designation,

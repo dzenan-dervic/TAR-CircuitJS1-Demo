@@ -1699,6 +1699,7 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
     			splitAt(dragElm.x, dragElm.y);
     			splitAt(dragElm.x2, dragElm.y2);
     			ui.elmList.addElement(dragElm);
+    			ui.offerEgtRealtimeFor(dragElm);
     			dragElm.draggingDone();
                         if (dragElm instanceof WireElm)
                             WireElm.connectStraightWireJunctions(ui.elmList);

@@ -50,8 +50,8 @@
   ["EGTFupTofElm", "FUP-Ausschaltverzögerung (TOF)", "SPS & FUP", "egt-fup-ton-tof.txt"],
   ["EGTHmiGeberElm", "HMI-Geber (Klemme I)", "SPS & FUP", ["Klemmenbeispiel", "circuitjs.html?lang=de&IECGates=true&egtHmi=true&startCircuit=egt-tor-beispiel.txt"]],
   ["EGTHmiLastElm", "HMI-Ausgang (Klemme Q)", "SPS & FUP", ["Klemmenbeispiel", "circuitjs.html?lang=de&IECGates=true&egtHmi=true&startCircuit=egt-tor-beispiel.txt"]],
-  ["werkstatt-terminals", "Reihenklemmen V2", "Verdrahtungswerkstatt"],
-  ["werkstatt-rail", "Potenzialschiene", "Verdrahtungswerkstatt"],
+  ["werkstatt-terminals", "Reihenklemmen", "Verdrahtungswerkstatt", ["Werkstatt", "verdrahtungswerkstatt.html?schaltung=11-drei"]],
+  ["werkstatt-rail", "Potenzialschiene", "Verdrahtungswerkstatt", ["Werkstatt", "verdrahtungswerkstatt.html?schaltung=11-vier"]],
   ["werkstatt-lineardrive", "Linearantrieb", "Verdrahtungswerkstatt"],
   ["werkstatt-voltmeter", "Spannungsmesser", "Verdrahtungswerkstatt"],
   ["werkstatt-ammeter", "Strommesser", "Verdrahtungswerkstatt"]

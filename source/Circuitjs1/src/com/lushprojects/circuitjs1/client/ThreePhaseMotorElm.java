@@ -220,8 +220,13 @@ class ThreePhaseMotorElm extends CircuitElm {
         }
         
         double torque = Zp * Math.sqrt(3)/2 * Lm * ((coilCurrents[1]-coilCurrents[2]) * coilCurrents[3] - Math.sqrt(3) * coilCurrents[0] * coilCurrents[4]);
-	speed += sim.timeStep * (torque - b * speed)/J;
-        angle = angle + speed*sim.timeStep;
+	updateRotor(torque, sim.timeStep);
+    }
+
+    /** Drehzahl und drehzahlabhängige Läuferspannungen für den nächsten Zeitschritt. */
+    void updateRotor(double torque, double dt) {
+	speed += dt * (torque - b * speed)/J;
+        angle = angle + speed*dt;
 
         vs1value = -Zp*speed*(Lm*Math.sqrt(3)/2 * (coilCurrents[1]-coilCurrents[2]) + 1.5*Lr*coilCurrents[4]);
         vs2value = Zp*speed*(3/2.*Lm*coilCurrents[0] + 1.5*Lr*coilCurrents[3]);

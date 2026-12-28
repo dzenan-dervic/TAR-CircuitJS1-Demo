@@ -23,6 +23,8 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
     static final int REALTIME_MIN_PRESS_MS = 120;
     static final double MIN_NC_PRESS_SIM_SECONDS = 0.025;
     static final int FLAG_PAIRED_CONTACT = 1 << 25;
+    /** Steuerstromkreis: Klemmen 13/14 bzw. 21/22 statt 1/L. */
+    static final int FLAG_STEUERKLEMMEN = 1 << 26;
     double ncCurrent;
 
     String designation = "S";
@@ -438,9 +440,9 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 	g.setColor(whiteColor);
         boolean linked = label != null;
         EGTStyle.drawPinLabelBeside(g, this, posts[0].x, posts[0].y,
-                linked ? (isNC() ? "21" : "13") : "1", whiteColor);
+                klemme(0), whiteColor);
         EGTStyle.drawPinLabelBeside(g, this, posts[1].x, posts[1].y,
-                linked ? (isNC() ? "22" : "14") : "L", whiteColor);
+                klemme(1), whiteColor);
 
         if (linked) {
             EGTStyle.drawDesigAndNote(g, this, designation, left + 4, top + 13);
@@ -503,6 +505,14 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 	adjustBbox(left, posts[0].y - 8, right + Math.max(tw, 90) + 24, bottom);
     }
 
+    String klemme(int n) {
+	if (label == null && (flags & FLAG_STEUERKLEMMEN) == 0)
+	    return n == 0 ? "1" : "L";
+	if (isNC())
+	    return n == 0 ? "21" : "22";
+	return n == 0 ? "13" : "14";
+    }
+
     void getInfo(String arr[]) {
 	if (pairedContact()) {
 	    arr[0] = "EGT-Taster (" + designation + ") [Schließer + Öffner]";
@@ -518,8 +528,8 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 	arr[1] = pressed() ? "gedrückt"
 			  : (isNC() ? "geschlossen" : "offen");
 	if (!uebersicht()) {
-	    arr[2] = (label == null ? "1" : (isNC() ? "21" : "13")) + " = " + getVoltageText(volts[0]);
-	    arr[3] = (label == null ? "L" : (isNC() ? "22" : "14")) + " = " + getVoltageText(volts[1]);
+	    arr[2] = klemme(0) + " = " + getVoltageText(volts[0]);
+	    arr[3] = klemme(1) + " = " + getVoltageText(volts[1]);
 	} else {
 	    arr[2] = "Anschluss = " + getVoltageText(volts[0]);
 	}
@@ -542,6 +552,9 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 					  leuchttaster());
 	if (n == 4)
 	    return EditInfo.createCheckbox("Schließer + Öffner, gemeinsam betätigt", pairedContact());
+	if (n == 5)
+	    return EditInfo.createCheckbox("Klemmen 13/14 bzw. 21/22 (Steuerung)",
+					  (flags & FLAG_STEUERKLEMMEN) != 0);
 	return null;
     }
 
@@ -564,6 +577,8 @@ class EGTTasterElm extends SwitchElm implements EGTDesignatable {
 	}
 	if (n == 3)
 	    flags = ei.changeFlag(flags, EGTStyle.FLAG_LEUCHT);
+	if (n == 5)
+	    flags = ei.changeFlag(flags, FLAG_STEUERKLEMMEN);
 	if (n == 4) {
 	    flags = ei.changeFlag(flags, FLAG_PAIRED_CONTACT);
 	    allocPosts();

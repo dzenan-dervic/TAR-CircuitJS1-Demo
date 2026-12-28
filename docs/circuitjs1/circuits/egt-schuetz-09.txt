@@ -3,7 +3,7 @@
   <x x="32 80 592 80" f="4" si="13" te="Blatt 6.12, Aufgabe 2. S1 halten: K1 schaltet Q1 nach 1 s ein." />
   <EGTSpannungsquelle x="16 160 48 160" f="0" urms="230" fr="50" des="U1" />
   <EGTSicherung x="240 224 288 304" f="1" sx="3" sy="5" des="F1" poles="1" in="6" ch="1" />
-  <EGTTaster x="240 384 304 448" f="0" p="1" mm="true" des="S1" w="64" h="64" />
+  <EGTTaster x="240 384 304 448" f="67108864" p="1" mm="true" des="S1" w="64" h="64" />
   <EGTZeitrelaisKontakt x="464 384 512 448" f="1" sx="3" sy="4" des="K1" />
   <EGTZeitrelaisSpule x="240 560 288 608" f="1" sx="3" sy="3" des="K1" del="1" np="15" nv="230" />
   <EGTSchuetzSpule x="464 560 512 608" f="1" sx="3" sy="3" des="Q1" np="15" nv="230" L="10.752297974362593" />

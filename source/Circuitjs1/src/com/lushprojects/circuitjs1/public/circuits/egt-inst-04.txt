@@ -1,0 +1,28 @@
+<cir f="257" ts="0.000005" ic="16.817414165184545" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="96 64 486 67" f="4" si="18" te="INST-04 - Installationsschalter und Schaltzeichen"/>
+  <x x="96 112 462 115" f="4" si="12" te="Eine Schaltstelle: Ausschaltung, Serienschaltung, Gruppenschaltung"/>
+  <x x="96 144 397 147" f="4" si="12" te="Zwei Schaltstellen: Wechsel- und Sparwechselschaltung"/>
+  <x x="96 176 451 179" f="4" si="12" te="Mehr als zwei: Kreuz-, Stromstoß- und Treppenhaus-Zeitschaltung"/>
+  <x x="416 224 516 227" f="4" si="14" te="Installationsplan"/>
+  <x x="624 224 710 227" f="4" si="14" te="Stromlaufplan"/>
+  <x x="96 312 169 315" f="4" si="14" te="Ausschalter"/>
+  <x x="752 312 943 315" f="4" si="11" te="Eine Schaltstelle für einen Verbraucher."/>
+  <EGTAusschalter x="448 288 544 384" f="16384" p="1" des="Q1" w="96" h="96"/>
+  <EGTAusschalter x="624 304 720 400" f="0" p="1" des="Q1" w="96" h="96"/>
+  <x x="96 504 185 507" f="4" si="14" te="Serienschalter"/>
+  <x x="752 504 1043 507" f="4" si="11" te="Zwei Schaltstellen im selben Gehäuse für zwei Verbraucher."/>
+  <EGTSerienschalter x="448 480 544 576" f="16384" p="1" des="Q2" w="96" h="96" c1="1" c2="0"/>
+  <EGTSerienschalter x="624 464 736 560" f="0" p="1" des="Q2" w="112" h="96" c1="1" c2="1"/>
+  <x x="96 696 198 699" f="4" si="14" te="Wechselschalter"/>
+  <x x="774 686 1022 689" f="4" si="11" te="Zwei getrennte Schaltstellen für einen Verbraucher."/>
+  <EGTWechselschalter x="448 672 544 768" f="16384" p="1" des="Q3" w="96" h="96"/>
+  <EGTWechselschalter x="624 672 720 768" f="0" des="Q3" w="96" h="96"/>
+  <x x="96 888 181 891" f="4" si="14" te="Kreuzschalter"/>
+  <x x="779 880 1060 883" f="4" si="11" te="Zusätzliche Schaltstellen zwischen den Wechselschaltern."/>
+  <EGTKreuzschalter x="448 864 544 960" f="16384" p="1" des="Q4" w="96" h="96"/>
+  <EGTKreuzschalter x="624 864 720 960" f="0" des="Q4" w="96" h="96"/>
+  <x x="96 1080 134 1083" f="4" si="14" te="Taster"/>
+  <x x="765 1068 1058 1071" f="4" si="11" te="Impuls; mehrere Schaltstellen über die passende Steuerung."/>
+  <EGTTaster x="448 1056 544 1152" f="16384" p="1" mm="true" des="S1" w="96" h="96"/>
+  <EGTTaster x="624 1056 720 1152" f="0" p="1" mm="true" des="S1" w="96" h="96"/>
+</cir>

@@ -2,7 +2,7 @@
   <x x="64 80 640 80" f="4" si="18" te="MOTOR-05 – Kondensatormotor Linkslauf" />
   <x x="64 112 640 112" f="4" si="14" te="U1/U2 Hauptwicklung · Z1/Z2 Hilfswicklung · C_B Betriebskondensator" />
   <EGTSpannungsquelle x="0 208 32 208" f="0" urms="230" fr="50" des="U1" />
-  <EGTKondensatormotor x="224 224 336 336" f="0" sx="7" sy="7" des="M1" un="230" pn="250" ru="35" rz="55" lu="0.18" lz="0.24" j="0.12" b="0.65" />
+  <EGTKondensatormotor x="224 224 336 336" f="8388608" sx="7" sy="7" des="M1" un="230" pn="250" ru="35" rz="55" lu="0.18" lz="0.24" j="0.12" b="0.65" />
   <x x="640 192 1040 192" f="4" si="14" te="C_B = 12 µF" />
   <x x="640 224 1040 224" f="4" si="14" te="Linkslauf: C_B → Z2, N → Z1" />
   <egtleitung x="96 208 272 208" f="0" role="0" bez="L1" col="#8b4513" />
@@ -20,4 +20,5 @@
   <egtleitung x="144 240 144 176" f="0" role="3" bez="N" col="#267db7" />
   <egtleitung x="144 176 320 176" f="0" role="3" bez="N" col="#267db7" />
   <egtleitung x="320 176 320 208" f="0" role="3" bez="N" col="#267db7" />
+  <egtleitung x="96 272 224 272" f="0" role="4" bez="PE" col="#5e9d2d"/>
 </cir>

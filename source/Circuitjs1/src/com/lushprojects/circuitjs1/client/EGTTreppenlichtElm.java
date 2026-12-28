@@ -18,7 +18,6 @@ class EGTTreppenlichtElm extends ChipElm implements EGTDesignatable {
     static final double DEF_NOM_V = 230;
     static final double DEF_DELAY = 3;
     static final double R_ON = 0.05;
-    static final double MAX_WALL_DT = 0.25;
 
     static final int FLAG_THREE_WIRE = 1 << 23;
     static final int FLAG_SIDE_PINS = 1 << 24;
@@ -39,7 +38,7 @@ class EGTTreppenlichtElm extends ChipElm implements EGTDesignatable {
     boolean timedOn;
     boolean coilOn;
     double waitAccum;
-    long lastWallMs;
+    double lastSimTime = Double.NaN;
     double contactCurrent;
     double contactCurCount;
     EGTSchuetzCoilHold hold = new EGTSchuetzCoilHold();
@@ -237,10 +236,17 @@ class EGTTreppenlichtElm extends ChipElm implements EGTDesignatable {
 	return dauerlicht || timedOn;
     }
 
+    /** Übernimmt die in der Werkstatt eingestellten Werte. */
+    void configure(double seconds, boolean permanent) {
+	delay = Math.max(.1, seconds);
+	if (permanent != dauerlicht)
+	    setDauerlicht(permanent);
+    }
+
     void setDauerlicht(boolean d) {
 	dauerlicht = d;
 	waitAccum = 0;
-	lastWallMs = System.currentTimeMillis();
+	lastSimTime = sim.t;
 	if (d)
 	    timedOn = true;
 	else
@@ -254,33 +260,28 @@ class EGTTreppenlichtElm extends ChipElm implements EGTDesignatable {
 	return Math.abs(i) > iNom * 0.05;
     }
 
+    /** Nachlauf in Simulationszeit, wie bei den Zeitrelais (F230). */
     void tickTimer() {
-	long now = System.currentTimeMillis();
-	boolean running = CircuitElm.app != null
-		&& CircuitElm.app.simIsRunning();
+	double now = sim.t;
 	if (dauerlicht) {
 	    timedOn = true;
 	    waitAccum = 0;
-	    lastWallMs = now;
+	    lastSimTime = now;
 	    return;
 	}
 	if (coilOn) {
 	    timedOn = true;
 	    waitAccum = 0;
-	    lastWallMs = now;
+	    lastSimTime = now;
 	    return;
 	}
-	if (timedOn && running && lastWallMs != 0) {
-	    double dt = (now - lastWallMs) / 1000.0;
-	    if (dt < 0)
-		dt = 0;
-	    if (dt > MAX_WALL_DT)
-		dt = MAX_WALL_DT;
-	    waitAccum += dt;
+	if (timedOn && !Double.isNaN(lastSimTime)) {
+	    if (now > lastSimTime)
+		waitAccum += now - lastSimTime;
 	    if (waitAccum >= delay)
 		timedOn = false;
 	}
-	lastWallMs = now;
+	lastSimTime = now;
     }
 
     String timerLabel() {
@@ -289,7 +290,13 @@ class EGTTreppenlichtElm extends ChipElm implements EGTDesignatable {
 	if (timedOn && !coilOn && delay > 0)
 	    return CircuitElm.getUnitText(waitAccum, "s") + " / "
 		    + CircuitElm.getUnitText(delay, "s");
-	return timedOn ? "T Nachlauf" : "T Tastbetrieb";
+	return "T " + settingLabel();
+    }
+
+    /** Eingestellter Wert, gleich geschrieben wie am Gerät der Montageplatte. */
+    String settingLabel() {
+	return dauerlicht ? "Dauerlicht"
+		: "Nachlauf " + String.valueOf(Math.round(delay * 100) / 100.).replace('.', ',') + " s";
     }
 
     void reset() {
@@ -299,7 +306,7 @@ class EGTTreppenlichtElm extends ChipElm implements EGTDesignatable {
         threeWireQuiet = 0;
 	coilOn = false;
 	waitAccum = 0;
-	lastWallMs = 0;
+	lastSimTime = Double.NaN;
 	timedOn = dauerlicht;
 	contactCurrent = 0;
     }
@@ -319,8 +326,25 @@ class EGTTreppenlichtElm extends ChipElm implements EGTDesignatable {
 	EGTStyle.clearPinCurrents(pins);
         if (threeWire()) {
             // Q2 trennt nach dem Anzug den gemeinsamen Taster-/Lampendraht von der Spule.
-            double v = Math.abs(volts[N_A1] - volts[N_A2]);
             current = contactClosed() ? 0 : (volts[N_A1] - volts[N_A2]) / resistance;
+        } else {
+            current = (volts[N_A1] - volts[N_A2]) / resistance;
+        }
+	if (currentVisible(current))
+	    EGTStyle.pinCurrentThru(pins, N_A1, N_A2, current);
+	if (!contactClosed()) {
+	    contactCurrent = 0;
+	    return;
+	}
+	contactCurrent = (volts[lampNode()] - volts[lineNode()]) / R_ON;
+	if (currentVisible(contactCurrent))
+	    EGTStyle.pinCurrentThru(pins, lampNode(), lineNode(), contactCurrent);
+    }
+
+    // Spule, Kontakt und Nachlauf wechseln erst nach dem gültigen Zeitschritt.
+    void stepFinished() {
+        double v = Math.abs(volts[N_A1] - volts[N_A2]);
+        if (threeWire()) {
             coilOn = false;
             if (!contactClosed()) {
                 boolean active = hold.update(current, nom_v / resistance, sim.timeStep);
@@ -338,31 +362,13 @@ class EGTTreppenlichtElm extends ChipElm implements EGTDesignatable {
             } else {
                 hold.reset();
             }
-        } else if (resistance <= 0) {
-	    current = 0;
+        } else if (v < nom_v * 0.15) {
 	    hold.reset();
 	    coilOn = false;
 	} else {
-	    double vCoil = Math.abs(volts[N_A1] - volts[N_A2]);
-	    current = (volts[N_A1] - volts[N_A2]) / resistance;
-	    double iNom = nom_v / resistance;
-	    if (vCoil < nom_v * 0.15) {
-		hold.reset();
-		coilOn = false;
-	    } else {
-		coilOn = hold.update(current, iNom, sim.timeStep);
-	    }
+	    coilOn = hold.update(current, nom_v / resistance, sim.timeStep);
 	}
 	tickTimer();
-	if (currentVisible(current))
-	    EGTStyle.pinCurrentThru(pins, N_A1, N_A2, current);
-	if (!contactClosed()) {
-	    contactCurrent = 0;
-	    return;
-	}
-	contactCurrent = (volts[lampNode()] - volts[lineNode()]) / R_ON;
-	if (currentVisible(contactCurrent))
-	    EGTStyle.pinCurrentThru(pins, lampNode(), lineNode(), contactCurrent);
     }
 
     void boxBounds(int out[]) {
@@ -450,6 +456,8 @@ class EGTTreppenlichtElm extends ChipElm implements EGTDesignatable {
             if (threeWire()) g.drawString("Q2", left + 12, top + 71);
             g.drawString("T", modeX - 15, top + 67);
             g.drawString("D", right - 16, top + 67);
+            g.setFont(new Font("SansSerif", 0, 12));
+            g.drawString(settingLabel(), left, b[3] + 16);
         } finally {
             g.restore();
         }

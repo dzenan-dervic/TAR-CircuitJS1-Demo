@@ -1314,6 +1314,10 @@ public class SimulationManager {
 	int goodIterations = 100;
 	
 	int frameTimeLimit = (int) (1000/app.minFrameRate);
+	// Plan und Platte der Werkstatt laufen im selben Browser-Thread. Ohne eigenen Anteil
+	// verbraucht die eine Ansicht das ganze Bild und die andere rechnet nur einen Schritt.
+	int ownTimeMin = frameTimeLimit*2/5;
+	long runStartTime = tm;
 	
 	for (iter = 1; ; iter++) {
 	    if (goodIterations >= 3 && timeStep < maxTimeStep) {
@@ -1441,7 +1445,7 @@ public class SimulationManager {
 	    lit = tm;
 	    // Check whether enough time has elapsed to perform an *additional* iteration after
 	    // those we have already completed.  But limit total computation time to 50ms (20fps) by default
-	    if ((timeStepCount-timeStepCountAtFrameStart)*1000 >= steprate*(tm-lastIterTime) || (tm-app.ui.lastFrameTime > frameTimeLimit))
+	    if ((timeStepCount-timeStepCountAtFrameStart)*1000 >= steprate*(tm-lastIterTime) || (tm-app.ui.lastFrameTime > frameTimeLimit && tm-runStartTime >= ownTimeMin))
 		break;
 	    if (!app.simRunning)
 		break;

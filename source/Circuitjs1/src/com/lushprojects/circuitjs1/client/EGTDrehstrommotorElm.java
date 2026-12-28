@@ -51,13 +51,15 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
     static final double ETA_MIN = 0.50;
     static final double ETA_MAX = 0.98;
     static final double P_MIN_KW = .12;
-    static final double P_MAX_KW = 15;
+    static final double P_MAX_KW = 18.5;
 
     String designation = "M1";
     String note = "";
     double ratedKw = P_REF_KW;
     boolean nominalDelta;
     double eta = DEF_ETA;
+    /** Leistungsfaktor vom Typenschild; ohne Angabe der Schulwert 0,8. */
+    double cosPhi = DEF_COSPHI;
     boolean showAdvanced;
     boolean skipAdvancedThisApply;
 
@@ -120,8 +122,16 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 
     /** Lehrer-Demo: Upstream-J=1 nicht übernehmen. b folgt Nennleistung. */
     void applyDidacticMech() {
-	if (J > 0.1)
+	if (J > Math.max(0.1, ratedInertia()))
 	    J = DEF_J;
+    }
+
+    /**
+     * Schwungmasse von Läufer und Last. Sie wächst über 1,5 kW mit der Nennleistung,
+     * weil auch das Drehmoment wächst. Sonst schwingt die Drehzahl bei 1 ms Zeitschritt.
+     */
+    double ratedInertia() {
+	return ratedKw <= P_REF_KW ? DEF_J : DEF_J * (ratedKw / P_REF_KW);
     }
 
     double clampRatedKw(double p) {
@@ -130,6 +140,12 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	if (p > P_MAX_KW)
 	    return P_MAX_KW;
 	return p;
+    }
+
+    static double clampCosPhi(double c) {
+	if (!(c > 0))
+	    return DEF_COSPHI;
+	return Math.max(.5, Math.min(.98, c));
     }
 
     static double clampEta(double e) {
@@ -157,12 +173,13 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 
     double schoolCurrentA() {
 	return ratedKw * 1000
-		/ (Math.sqrt(3) * U_N_LL * clampEta(eta) * DEF_COSPHI);
+		/ (Math.sqrt(3) * U_N_LL * clampEta(eta) * cosPhi);
     }
 
     /** Stromskala: mehr kW oder schlechteres η → mehr Strom. */
     double powerScale() {
-	double s = (ratedKw / P_REF_KW) * (DEF_ETA / clampEta(eta));
+	double s = (ratedKw / P_REF_KW) * (DEF_ETA / clampEta(eta))
+		* (DEF_COSPHI / cosPhi);
 	if (s < 0.02)
 	    return 0.02;
 	return s;
@@ -193,7 +210,7 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	b = DEF_B * s / z;
 	if (b < 0.004)
 	    b = 0.004;
-	J = DEF_J;
+	J = ratedInertia();
     }
 
     /** Alte kW-Skala (Ls ≈ RAW/s) auf Schulstrom heben. */
@@ -206,8 +223,13 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	double z08 = iModel
 		/ (P_REF_KW * 1000 / (Math.sqrt(3) * U_N_LL * 0.8));
 	double ls08 = RAW_LS * z08 / sP;
-	if (Ls > 1e-9 && (relClose(Ls, lsRaw) || relClose(Ls, ls08)))
+	if (Ls > 1e-9 && (relClose(Ls, lsRaw) || relClose(Ls, ls08))) {
+	    double loadedJ = J;
 	    applyRatedPower();
+	    // Gespeicherte Dateien über 1,5 kW behalten ihre Schwungmasse.
+	    if (ratedKw > P_REF_KW)
+		J = loadedJ;
+	}
     }
 
     static boolean relClose(double a, double b) {
@@ -291,7 +313,11 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
     int getPostCount() { return windingPosts() + (hasPeTerminal() ? 1 : 0); }
     int getInternalNodeCount() { return super.getInternalNodeCount() + (fixedStar() ? 1 : 0); }
     Point getPost(int n) { return n == windingPosts() && hasPeTerminal() ? protectiveEarthPost : super.getPost(compact() ? 2*n : n); }
-    boolean getConnection(int a, int b) { return a < windingPosts() && b < windingPosts(); }
+    // Offene Wicklungen sind voneinander getrennt. Sonst bleiben zwei ohne Bezug
+    // und der Simulator meldet bei manchen Motorwerten eine singuläre Matrix.
+    boolean getConnection(int a, int b) {
+	return a < windingPosts() && b < windingPosts() && (compact() || a / 2 == b / 2);
+    }
     boolean getMatrixConnection(int a, int b) {
 	return !hasPeTerminal() || (a != windingPosts() && b != windingPosts());
     }
@@ -355,6 +381,8 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	EGTNote.dumpXml(elem, note);
 	XMLSerializer.dumpAttr(elem, "ratedKw", ratedKw);
 	XMLSerializer.dumpAttr(elem, "eta", eta);
+	if (cosPhi != DEF_COSPHI)
+	    XMLSerializer.dumpAttr(elem, "cosPhi", cosPhi);
     }
 
     void undumpXml(XMLDeserializer xml) {
@@ -378,6 +406,7 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	    eta = parseEtaToken(e);
 	else
 	    eta = DEF_ETA;
+	cosPhi = clampCosPhi(xml.parseDoubleAttr("cosPhi", DEF_COSPHI));
 	applyDidacticMech();
     }
 
@@ -534,6 +563,27 @@ class EGTDrehstrommotorElm extends ThreePhaseMotorElm implements EGTDesignatable
 	if (deltaNodesShared())
 	    return true;
 	return deltaSpreadNow() < STAR_SPREAD_MAX && hasCurrent();
+    }
+
+    /**
+     * Dreht den Läuferfluss je Zeitschritt um den Drehwinkel weiter, statt die Läuferspannung
+     * aus dem alten Winkel zu nehmen. Bei 50 Hz und 1 ms wären das 18° Verzug: Der Motor liefe
+     * über der Synchrondrehzahl und könnte aufschwingen. Die Matrix bleibt dabei unverändert.
+     */
+    void updateRotor(double torque, double dt) {
+	double old = speed;
+	speed = (speed + dt * torque / J) / (1 + dt * b / J);
+	double mean = (old + speed) / 2;
+	angle += mean * dt;
+	double phi = Zp * mean * dt;
+	double c = (Math.cos(phi) - 1) / dt;
+	double s = Math.sin(phi) / dt;
+	double fluxD = Lm * (coilCurrents[0] - (coilCurrents[1] + coilCurrents[2]) / 2)
+		+ 1.5 * Lr * coilCurrents[3];
+	double fluxQ = Lm * Math.sqrt(3) / 2 * (coilCurrents[1] - coilCurrents[2])
+		+ 1.5 * Lr * coilCurrents[4];
+	vs1value = c * fluxD - s * fluxQ;
+	vs2value = s * fluxD + c * fluxQ;
     }
 
     void startIteration() {

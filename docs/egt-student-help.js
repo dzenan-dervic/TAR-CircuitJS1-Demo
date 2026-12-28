@@ -88,7 +88,7 @@
     entry.setAttribute('aria-haspopup', 'dialog');
     dialog.innerHTML = '<div class="student-help-head"><h2 id="studentHelpTitle">Hilfe</h2><button type="button" data-help-close aria-label="Hilfe schließen">Schließen</button></div>' +
       '<div class="student-help-nav" role="group" aria-label="Hilfethema"><button type="button" data-help-view="start">Schnellstart</button><button type="button" data-help-view="legend">Legende</button></div>' +
-      '<div class="student-help-content" id="studentHelpContent"></div><div class="student-help-footer"><button type="button" data-help-skip>Überspringen</button><div><button type="button" data-help-back>Zurück</button><button type="button" class="student-help-primary" data-help-next>Weiter</button></div></div>';
+      '<div class="student-help-content" id="studentHelpContent"></div><p class="student-help-safety"><strong>Sicherheitshinweis:</strong> Nur Simulation. Keine Freigabe für Arbeiten an realen 230/400-V-Anlagen und kein Ersatz für Schutzprüfungen.</p><div class="student-help-footer"><button type="button" data-help-skip>Überspringen</button><div><button type="button" data-help-back>Zurück</button><button type="button" class="student-help-primary" data-help-next>Weiter</button></div></div>';
     doc.body.append(dialog);
     dialog.addEventListener('keydown', event => event.stopPropagation());
     const content = dialog.querySelector('#studentHelpContent');

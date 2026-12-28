@@ -21,6 +21,7 @@ class EGTWechselschalterElm extends SwitchElm implements EGTDesignatable {
 
     String designation = "S2";
     String note = "";
+    final EGTKennbuchstabe kennbuchstabe = new EGTKennbuchstabe(this);
 
     public String egtDesignation() { return designation; }
     public void setEgtDesignation(String d) {
@@ -34,6 +35,7 @@ class EGTWechselschalterElm extends SwitchElm implements EGTDesignatable {
 
     public EGTWechselschalterElm(int xx, int yy) {
 	super(xx, yy);
+	designation = "Q1"; // Standard nur beim Neusetzen, gespeicherte Schalter behalten ihren Namen
 	momentary = false;
 	position = 0; // Stellung 1
 	posCount = 2;
@@ -118,7 +120,7 @@ class EGTWechselschalterElm extends SwitchElm implements EGTDesignatable {
 
     void undumpXml(XMLDeserializer xml) {
 	super.undumpXml(xml);
-	designation = xml.parseStringAttr("des", designation);
+	designation = xml.parseStringAttr("des", "S2");
 	note = EGTNote.undumpXml(xml, note);
 	int w = (int) xml.parseDoubleAttr("w", Math.abs(x2 - x));
 	int h = (int) xml.parseDoubleAttr("h", Math.abs(y2 - y));
@@ -374,11 +376,13 @@ class EGTWechselschalterElm extends SwitchElm implements EGTDesignatable {
 	    return noteEi;
 	n = EGTNote.shiftAfter(n, 1);
 	if (n == 0)
-	    return new EditInfo("Bezeichnung", designation);
+	    return kennbuchstabe.bezeichnung();
 	if (n == 1)
+	    return kennbuchstabe.auswahl();
+	if (n == 2)
 	    return EditInfo.createCheckbox(Locale.LS("Übersichtsdarstellung"),
 					  uebersicht());
-	if (n == 2 && uebersicht())
+	if (n == 3 && uebersicht())
 	    return EditInfo.createCheckbox(Locale.LS("Unterer Anschluss"),
 					  uebersichtAbgang());
 	return null;
@@ -390,13 +394,15 @@ class EGTWechselschalterElm extends SwitchElm implements EGTDesignatable {
 	n = EGTNote.shiftAfter(n, 1);
 	if (n == 0)
 	    designation = ei.textf.getText();
-	if (n == 1) {
+	if (n == 1)
+	    kennbuchstabe.uebernehmen(ei);
+	if (n == 2) {
 	    flags = ei.changeFlag(flags, EGTStyle.FLAG_UEBERSICHT);
 	    allocPosts();
 	    allocNodes();
 	    setPoints();
 	}
-	if (n == 2 && uebersicht()) {
+	if (n == 3 && uebersicht()) {
 	    flags = ei.changeFlag(flags, FLAG_UEBERSICHT_ABGANG);
 	    allocPosts();
 	    allocNodes();

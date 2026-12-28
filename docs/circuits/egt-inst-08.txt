@@ -22,5 +22,5 @@
   <egtleitung x="1328 304 1696 688" f="131072" role="0" bez="L1" col="#c0392b"/>
   <egtleitung x="1696 816 2032 464" f="131072" role="2" bez="L3" col="#c0392b" mids="1760,816;1760,384;2032,384"/>
   <egtleitung x="2096 464 1616 336" f="262144" role="3" bez="N" col="#c0392b"/>
-  <EGTStromstossschalter x="1616 704 1632 704" f="1" sx="6" sy="7" des="E2" nno="1" nnc="0" np="5" nv="230" lat="0"/>
+  <EGTStromstossschalter x="1616 704 1632 704" f="1" sx="6" sy="7" des="Q1" nno="1" nnc="0" np="5" nv="230" lat="0"/>
 </cir>

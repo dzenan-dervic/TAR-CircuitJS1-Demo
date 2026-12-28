@@ -27,6 +27,8 @@ class EGTUeberlastHeizleiterElm extends ChipElm implements EGTUeberlastSource {
     double tripTime = DEF_TRIP_T;
     boolean tripped;
     double thermal;
+    /** Originalvorlage: Die Montageplatte entscheidet, das eigene Wärmemodell ruht. */
+    private boolean folgtWerkstatt;
     double rmsTime;
     double rmsSquaredSum[] = new double[3];
     double poleCurrent[] = new double[3];
@@ -173,6 +175,20 @@ class EGTUeberlastHeizleiterElm extends ChipElm implements EGTUeberlastSource {
 	clearRmsWindow();
     }
 
+    void trip() {
+	tripped = true;
+	thermal = 1;
+	clearRmsWindow();
+    }
+
+    void setReferenceTripped(boolean ausgeloest) {
+	folgtWerkstatt = true;
+	if (ausgeloest)
+	    trip();
+	else
+	    clearTrip();
+    }
+
     void clearRmsWindow() {
         rmsTime = 0;
         for (int phase = 0; phase < rmsSquaredSum.length; phase++)
@@ -181,7 +197,7 @@ class EGTUeberlastHeizleiterElm extends ChipElm implements EGTUeberlastSource {
 
     void tickThermal() {
         double dt = sim.timeStep;
-        if (tripped || dt <= 0)
+        if (tripped || folgtWerkstatt || dt <= 0)
             return;
         for (int phase = 0; phase < poleCurrent.length; phase++)
             rmsSquaredSum[phase] += poleCurrent[phase] * poleCurrent[phase] * dt;
