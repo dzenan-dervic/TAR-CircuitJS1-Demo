@@ -26,6 +26,12 @@ export function createProject(ctx) {
   const installationExamples = wiringExamples.flatMap(example =>
     [example, ...withJunctionBox.filter(([id]) => circuitOf(id) === example[0].replace('-plan','-dose') && example[0].endsWith('-plan'))]);
   const classroomExamples = [...schuetzExamples, ...installationExamples];
+  const singleParts = new Map([
+    ['lineardrive', {id:'M1', nomV:24, nomP:50, slide:.5}],
+    ['voltmeter', {id:'V1'}],
+    ['ammeter', {id:'A1'}],
+    ['relay', {id:'K1'}],
+  ]);
   let livePlanView = '';
   let livePlanMode = null;
   let fitLivePlan = false;
@@ -719,12 +725,17 @@ export function createProject(ctx) {
     const example = classroomExamples.find(([id]) => id === requested);
     const selfHolding = requested === 'selbsthaltung-dc';
     ctx.dom.$('#otherExamples').hidden = query.get('unterricht') === '1';
+    // Ein Link auf ein einzelnes Bauteil (ek-sv) öffnet eine eigene Platte mit eigenem Speicherplatz.
+    const partName = query.get('bauteil');
+    const part = singleParts.get(partName);
     if (example || selfHolding) ctx.config.STORE_KEY += ':' + requested;
+    else if (part) ctx.config.STORE_KEY += ':bauteil-' + partName;
     try { ctx.state.saved = JSON.parse(ctx.dom.$('#saved-state').textContent); } catch {}
     const embedded = Array.isArray(ctx.state.saved?.modules) ? ctx.state.saved : null;
     const recovered = loadStored();
-    const original = () => example ? {...example[2](), referenceExample:example[0]} : selfHoldingBoard();
-    const starter = example || selfHolding ? original() : query.has('startaufbau') ? ctx.services.projekt.initial() : null;
+    const partBoard = () => ({modules:[{id:'G1',type:'psu',x:60,y:120,voltage:24},{x:420,y:120,type:partName,...part}],wires:[],powered:false});
+    const original = () => example ? {...example[2](), referenceExample:example[0]} : part ? partBoard() : selfHoldingBoard();
+    const starter = example || selfHolding || part ? original() : query.has('startaufbau') ? ctx.services.projekt.initial() : null;
     const initial = embedded || recovered || starter;
     ctx.state.startupBlank = !initial;
     if (initial?.referenceExample) ctx.services.editor.setView('compare');
@@ -737,7 +748,7 @@ export function createProject(ctx) {
     else { const previous = loadStored(':vorher'); if (previous) backup = pack(previous); }
     ctx.dom.$('#restoreProject').disabled = !backup;
     const template = ctx.dom.$('#restoreTemplate');
-    template.hidden = !(example || selfHolding);
+    template.hidden = !(example || selfHolding || part);
     template.onclick = () => {
       if (!confirm('Die Originalvorlage ersetzt deinen aktuellen Aufbau. Vorlage öffnen?')) return;
       replaceBoard(original());

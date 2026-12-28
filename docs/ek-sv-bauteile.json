@@ -20,7 +20,7 @@
   ["EGTSchuetzLeistungskontakteElm", "Schütz-Leistungskontakte", "Schütze", "egt-schuetz-02.txt"],
   ["EGTSchuetzHilfskontaktElm", "Schütz-Hilfskontakt", "Schütze", "egt-schuetz-01.txt"],
   ["EGTLeistungsschuetzElm", "Leistungsschütz (gekoppelt)", "Schütze", ["Werkstatt", "verdrahtungswerkstatt.html?schaltung=01"]],
-  ["EGTHilfsschuetzElm", "Hilfsschütz (gekoppelt)", "Schütze"],
+  ["EGTHilfsschuetzElm", "Hilfsschütz (gekoppelt)", "Schütze", ["Werkstatt", "verdrahtungswerkstatt.html?bauteil=relay"]],
   ["EGTHilfsschalterblockElm", "Hilfsschalterblock", "Schütze", ["Werkstatt", "verdrahtungswerkstatt.html?schaltung=06"]],
   ["EGTStromstossschalterElm", "Stromstoßschalter (zusammen)", "Relais & Zeitsteuerung", "egt-inst-08.txt"],
   ["EGTStromstossSpuleElm", "Stromstoß-Spule", "Relais & Zeitsteuerung", "egt-inst-08-uebersicht.txt"],
@@ -52,7 +52,7 @@
   ["EGTHmiLastElm", "HMI-Ausgang (Klemme Q)", "SPS & FUP", ["Klemmenbeispiel", "circuitjs.html?lang=de&IECGates=true&egtHmi=true&startCircuit=egt-tor-beispiel.txt"]],
   ["werkstatt-terminals", "Reihenklemmen", "Verdrahtungswerkstatt", ["Werkstatt", "verdrahtungswerkstatt.html?schaltung=11-drei"]],
   ["werkstatt-rail", "Potenzialschiene", "Verdrahtungswerkstatt", ["Werkstatt", "verdrahtungswerkstatt.html?schaltung=11-vier"]],
-  ["werkstatt-lineardrive", "Linearantrieb", "Verdrahtungswerkstatt"],
-  ["werkstatt-voltmeter", "Spannungsmesser", "Verdrahtungswerkstatt"],
-  ["werkstatt-ammeter", "Strommesser", "Verdrahtungswerkstatt"]
+  ["werkstatt-lineardrive", "Linearantrieb", "Verdrahtungswerkstatt", ["Werkstatt", "verdrahtungswerkstatt.html?bauteil=lineardrive"]],
+  ["werkstatt-voltmeter", "Spannungsmesser", "Verdrahtungswerkstatt", ["Werkstatt", "verdrahtungswerkstatt.html?bauteil=voltmeter"]],
+  ["werkstatt-ammeter", "Strommesser", "Verdrahtungswerkstatt", ["Werkstatt", "verdrahtungswerkstatt.html?bauteil=ammeter"]]
 ]

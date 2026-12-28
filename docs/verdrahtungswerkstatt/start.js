@@ -1,7 +1,7 @@
 // Erst alle Bereiche verbinden, dann die Oberfläche und die Bridge starten.
 import {createContext} from './zustand.js?v=stromkreise';
 import {createEditor} from './editor.js?v=treppenlicht';
-import {createProject} from './projekt.js?v=wechsel-dosen';
+import {createProject} from './projekt.js?v=einzelteile';
 import {createSimulation} from './simulation.js?v=stromkreise';
 
 let started;

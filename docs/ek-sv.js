@@ -212,8 +212,7 @@ try {
   const entries = {
     circuit:readCircuits(catalog),
     part:parts.map(([id,title,group,example]) => ({
-      id,title,group,links:Array.isArray(example) ? [example] : example ? [['Beispiel',circuitUrl(example)]] :
-        group === 'Verdrahtungswerkstatt' ? [['Montageplatte','verdrahtungswerkstatt.html']] : [],
+      id,title,group,links:Array.isArray(example) ? [example] : example ? [['Beispiel',circuitUrl(example)]] : [],
     })),
   };
   function show() {
