@@ -493,7 +493,8 @@ public abstract class CircuitElm implements Editable {
 	for (di = pos; di < dn; di += DOT_SPACING) {
 	    int x0 = (int) (pa.x+di*dx/dn);
 	    int y0 = (int) (pa.y+di*dy/dn);
-	    g.fillRect(x0-2, y0-2, 4, 4);
+	    if (g.lineGaps == null || !g.lineGaps.contains(x0, y0))
+		g.fillRect(x0-2, y0-2, 4, 4);
 	}
     }
 

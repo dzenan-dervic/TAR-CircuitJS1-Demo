@@ -148,7 +148,10 @@ public class MouseManager implements MouseDownHandler, MouseMoveHandler, MouseUp
 	    var y = typeof event.offsetY === "number" ? event.offsetY : canvas.clientHeight / 2;
 	    mouse.@com.lushprojects.circuitjs1.client.MouseManager::zoomTrackpad(DDD)(factor, x, y);
 	}
-	canvas.addEventListener("wheel", $entry(function(event) {
+	// Nicht direkt am Canvas anmelden: Chrome ruft dort sonst GWTs onmousewheel nicht mehr auf
+	// und das Mausrad zoomt nicht.
+	canvas.ownerDocument.addEventListener("wheel", $entry(function(event) {
+	    if (event.target !== canvas) return;
 	    var setting = mode();
 	    if (setting === "off") return;
 	    var gesture = event.deltaX !== 0 || (event.deltaMode === 0 && !Number.isInteger(event.deltaY));

@@ -73,10 +73,17 @@ import com.google.gwt.xml.client.Document;
 	    g.context.setLineWidth(3.0);
 	    g.context.transform(((double)(lead2.x-lead1.x))/len, ((double)(lead2.y-lead1.y))/len, -((double)(lead2.y-lead1.y))/len,((double)(lead2.x-lead1.x))/len,lead1.x,lead1.y);
 	    if (app.menus.voltsCheckItem.getState() ) {
-		CanvasGradient grad = g.context.createLinearGradient(0,0,len,0);
-		grad.addColorStop(0, getVoltageColor(g,v1).getHexValue());
-		grad.addColorStop(1.0, getVoltageColor(g,v2).getHexValue());
-		g.context.setStrokeStyle(grad);
+		String startColor = getVoltageColor(g,v1).getHexValue();
+		String endColor = getVoltageColor(g,v2).getHexValue();
+		if (startColor.equals(endColor)) {
+		    // Ein Verlauf zwischen gleichen Farben kostet in Firefox unnötig Zeit.
+		    g.context.setStrokeStyle(startColor);
+		} else {
+		    CanvasGradient grad = g.context.createLinearGradient(0,0,len,0);
+		    grad.addColorStop(0, startColor);
+		    grad.addColorStop(1.0, endColor);
+		    g.context.setStrokeStyle(grad);
+		}
 	    } else
 		setPowerColor(g, true);
 	    if (dn < 30)

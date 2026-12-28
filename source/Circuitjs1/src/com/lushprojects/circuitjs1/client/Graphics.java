@@ -28,6 +28,9 @@ public class Graphics {
 	Color lastColor;
 	int savedFontSize;
 	static boolean isFullScreen=false;
+	/** Lücken an Leitungskreuzungen, gilt nur während eine Leitung gezeichnet wird. */
+	LineGaps lineGaps;
+	private boolean dashed;
 	
 	  public Graphics(Context2d context) {
 		    this.context = context;
@@ -99,6 +102,10 @@ public class Graphics {
 	  }
 	  
 	  public void drawLine(int x1, int y1, int x2, int y2) {
+		  if (lineGaps != null) {
+		      drawLineWithGaps(x1, y1, x2, y2);
+		      return;
+		  }
 		  context.beginPath();
 		  context.moveTo(x1, y1);
 		  context.lineTo(x2, y2);
@@ -107,12 +114,28 @@ public class Graphics {
 	  }
 
 	  public void drawLine(Point x1, Point x2) {
-		  context.beginPath();
-		  context.moveTo(x1.x, x1.y);
-		  context.lineTo(x2.x, x2.y);
-		  context.stroke();
-	//	  context.closePath();
+		  drawLine(x1.x, x1.y, x2.x, x2.y);
 	  }
+
+	  private void drawLineWithGaps(int x1, int y1, int x2, int y2) {
+		  double[] parts = lineGaps.visibleParts(x1, y1, x2, y2, context.getLineWidth());
+		  double length = Math.hypot(x2 - x1, y2 - y1);
+		  double ux = length == 0 ? 0 : (x2 - x1) / length, uy = length == 0 ? 0 : (y2 - y1) / length;
+		  for (int i = 0; i < parts.length; i += 2) {
+		      if (dashed)
+			  setLineDashOffset(context, parts[i]);
+		      context.beginPath();
+		      context.moveTo(x1 + ux * parts[i], y1 + uy * parts[i]);
+		      context.lineTo(x1 + ux * parts[i + 1], y1 + uy * parts[i + 1]);
+		      context.stroke();
+		  }
+		  if (dashed)
+		      setLineDashOffset(context, 0);
+	  }
+
+	  private native static void setLineDashOffset(Context2d context, double offset) /*-{
+	      context.lineDashOffset = offset;
+	  }-*/;
 
 	  public void drawPolyline(int[] xpoints, int[] ypoints, int n) {
 		  int i;
@@ -175,6 +198,7 @@ public class Graphics {
 	  
 	   void setLineDash(int a, int b) {
 	       setLineDash(context, a, b);
+	       dashed = a != 0;
 	   }
 	   
 	   native static void setLineDash(Context2d context, int a, int b) /*-{

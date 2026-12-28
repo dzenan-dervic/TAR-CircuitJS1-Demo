@@ -219,6 +219,7 @@ public class Menus {
 	    sim.setOptionInStorage("wireCrossingBridges", enabled);
 	    sim.ui.junctions.showCrossingBridges = enabled;
 	    sim.ui.junctions.rebuild(sim.elmList);
+	    sim.repaint();
 	});
 	m.addItem(crossingBridges);
 	//m.add(conductanceCheckItem = getCheckItem(LS("Show Conductance")));

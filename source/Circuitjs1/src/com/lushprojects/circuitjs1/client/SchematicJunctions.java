@@ -38,7 +38,7 @@ final class SchematicJunctions {
                     segments.add(new Segment(element, element.point1, element.point2));
                 else for (int i = 1; i < route.size(); i++)
                     segments.add(new Segment(element, route.get(i - 1), route.get(i)));
-            } else if (showCrossingBridges && element.getPostCount() == 2) {
+            } else if (element.getPostCount() == 2) {
                 addLead(leads, element, 0, element.point1, element.lead1);
                 addLead(leads, element, 1, element.point2, element.lead2);
             }
@@ -46,6 +46,8 @@ final class SchematicJunctions {
         for (Map.Entry<Point, Integer> entry : branches.entrySet())
             if (entry.getValue() >= 3) junctions.add(entry.getKey());
         if (!junctions.contains(selected)) selected = null;
+        // Ohne Kreuzungsbögen laufen die Leitungen gerade durch, nur Knotenpunkte zeigen eine Verbindung.
+        if (!showCrossingBridges) return;
         for (int i = 0; i < segments.size(); i++) {
             Segment first = segments.get(i);
             for (int j = i + 1; j < segments.size(); j++) {
@@ -53,7 +55,7 @@ final class SchematicJunctions {
                 if (first.owner == second.owner) continue;
                 Segment cut = first;
                 Segment over = second;
-                boolean bridge = showCrossingBridges && first.isOrthogonalTo(second);
+                boolean bridge = first.isOrthogonalTo(second);
                 if (bridge && second.a.y == second.b.y) {
                     cut = second;
                     over = first;
@@ -94,17 +96,17 @@ final class SchematicJunctions {
             element.draw(g);
             return;
         }
+        // Kein clip() mit Kreisen: Firefox fiel damit auf wenige Bilder pro Sekunde.
         g.save();
-        g.context.beginPath();
-        g.context.rect(-10000000, -10000000, 20000000, 20000000);
-        for (Crossing gap : list) {
-            g.context.moveTo(gap.x + GAP_RADIUS, gap.y);
-            g.context.arc(gap.x, gap.y, GAP_RADIUS, 0, 2 * Math.PI, true);
-            g.context.closePath();
+        LineGaps lineGaps = new LineGaps(GAP_RADIUS);
+        for (Crossing gap : list) lineGaps.add(gap.x, gap.y, gap.bridge);
+        g.lineGaps = lineGaps;
+        try {
+            element.draw(g);
+        } finally {
+            g.lineGaps = null;
+            g.restore();
         }
-        g.context.clip();
-        element.draw(g);
-        g.restore();
         for (Crossing gap : list) {
             if (!gap.bridge) continue;
             g.save();
