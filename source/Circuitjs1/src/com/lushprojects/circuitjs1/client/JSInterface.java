@@ -58,6 +58,7 @@ public class JSInterface {
 
     // Delegate methods for JSNI access
     void setSimRunning(boolean run) { app.setSimRunning(run); }
+    void setConventionalCurrent(boolean on) { app.ui.setConventionalCurrent(on); }
     boolean simIsRunning() { return app.simIsRunning(); }
     boolean prepareReference() {
 	if (app.elmList.isEmpty())
@@ -270,6 +271,7 @@ public class JSInterface {
 	var that = this;
 	$wnd.CircuitJS1 = {
 	    setSimRunning: $entry(function(run) { that.@com.lushprojects.circuitjs1.client.JSInterface::setSimRunning(Z)(run); } ),
+	    setConventionalCurrent: $entry(function(on) { that.@com.lushprojects.circuitjs1.client.JSInterface::setConventionalCurrent(Z)(!!on); } ),
 	    getTime: $entry(function() { return that.@com.lushprojects.circuitjs1.client.JSInterface::getTime()(); } ),
 	    getTimeStep: $entry(function() { return that.@com.lushprojects.circuitjs1.client.JSInterface::getTimeStep()(); } ),
 	    setTimeStep: $entry(function(ts) { that.@com.lushprojects.circuitjs1.client.JSInterface::setTimeStep(D)(ts); } ), // don't use this, see #843

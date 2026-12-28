@@ -1,0 +1,4 @@
+<cir f="1793" ts="0.000005" ic="16.817414165184545" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="768 208 968 211" f="4" si="18" te="Bewegungsmelder (IR)" />
+  <EGTBewegungsmelder x="768 272 880 368" f="1" sx="7" sy="6" des="B1" np="5" nv="230" del="3" psw="1" />
+</cir>

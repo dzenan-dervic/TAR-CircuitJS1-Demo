@@ -27,10 +27,16 @@ export function createProject(ctx) {
     [example, ...withJunctionBox.filter(([id]) => circuitOf(id) === example[0].replace('-plan','-dose') && example[0].endsWith('-plan'))]);
   const classroomExamples = [...schuetzExamples, ...installationExamples];
   const singleParts = new Map([
-    ['lineardrive', {id:'M1', nomV:24, nomP:50, slide:.5}],
-    ['voltmeter', {id:'V1'}],
-    ['ammeter', {id:'A1'}],
-    ['relay', {id:'K1'}],
+    ['contactor', [{id:'Q1', nomV:24, nomP:4}]],
+    ['relay', [{id:'K1'}]],
+    ['auxiliary', [{id:'Q1', type:'contactor', nomV:24, nomP:4}, {id:'Q1H', parent:'Q1', x:684, y:190}]],
+    ['motor', [{id:'M1', nomV:24, nomP:50}]],
+    ['overload', [{id:'F1'}]],
+    ['terminal', [{id:'X1', terminalVersion:2, bridges:[], poles:6}]],
+    ['rail', [{id:'X1'}]],
+    ['lineardrive', [{id:'M1', nomV:24, nomP:50, slide:.5}]],
+    ['voltmeter', [{id:'V1'}]],
+    ['ammeter', [{id:'A1'}]],
   ]);
   let livePlanView = '';
   let livePlanMode = null;
@@ -262,9 +268,13 @@ export function createProject(ctx) {
       savedContent = content;
       savedPacked = packed;
       storageFailed = false;
-      status.textContent = 'Im Browser gespeichert';
+      status.textContent = 'Gesichert';
+      status.title = 'Im Browser gespeichert. Speichern lädt den Aufbau als Datei herunter.';
+      status.dataset.state = 'ok';
     } catch {
       status.textContent = 'Nicht im Browser gespeichert';
+      status.title = '';
+      status.dataset.state = 'fehler';
       if (!storageFailed) showFileMessage('Der Browser kann deinen Aufbau nicht speichern', '', ['Der Browserspeicher ist voll oder gesperrt.'],
         'Speichere den Aufbau als Datei, bevor du die Seite schließt.', ['Als Datei speichern', saveProjectFile]);
       storageFailed = true;
@@ -732,8 +742,11 @@ export function createProject(ctx) {
     else if (part) ctx.config.STORE_KEY += ':bauteil-' + partName;
     try { ctx.state.saved = JSON.parse(ctx.dom.$('#saved-state').textContent); } catch {}
     const embedded = Array.isArray(ctx.state.saved?.modules) ? ctx.state.saved : null;
-    const recovered = loadStored();
-    const partBoard = () => ({modules:[{id:'G1',type:'psu',x:60,y:120,voltage:24},{x:420,y:120,type:partName,...part}],wires:[],powered:false});
+    const stored = loadStored();
+    // „Leere Platte“ gilt nur für die Werkstatt ohne Link auf ein Beispiel oder Bauteil.
+    const blank = ctx.state.settings.start === 'leer' && !embedded && !example && !selfHolding && !part && !query.has('startaufbau');
+    const recovered = blank ? null : stored;
+    const partBoard = () => ({modules:part.map(m => ({type:partName, x:420, y:120, ...m})),wires:[],powered:false});
     const original = () => example ? {...example[2](), referenceExample:example[0]} : part ? partBoard() : selfHoldingBoard();
     const starter = example || selfHolding || part ? original() : query.has('startaufbau') ? ctx.services.projekt.initial() : null;
     const initial = embedded || recovered || starter;
@@ -745,7 +758,10 @@ export function createProject(ctx) {
       ctx.services.editor.fit();
     }
     if (embedded && recovered) setBackup(pack(recovered));
-    else { const previous = loadStored(':vorher'); if (previous) backup = pack(previous); }
+    else if (blank && (stored?.modules.length || stored?.wires.length)) {
+      setBackup(pack(stored));
+      ctx.services.editor.say('Leere Platte geöffnet. Den vorherigen Aufbau findest du unter Projekt → Letzten Stand wiederherstellen.');
+    } else { const previous = loadStored(':vorher'); if (previous) backup = pack(previous); }
     ctx.dom.$('#restoreProject').disabled = !backup;
     const template = ctx.dom.$('#restoreTemplate');
     template.hidden = !(example || selfHolding || part);

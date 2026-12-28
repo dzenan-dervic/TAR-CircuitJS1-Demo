@@ -1,0 +1,4 @@
+<cir f="513" ts="0.00005" ic="5.023272298708815" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="-16 96 184 99" f="4" si="18" te="Gleichspannungsquelle (+/Masse)" />
+  <EGTGleichspannungsquelle x="-16 160 0 160" f="0" v="24" des="G1" />
+</cir>

@@ -1,0 +1,4 @@
+<cir f="1" ts="0.000005" ic="16.817414165184545" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="32 576 232 579" f="4" si="18" te="Spannungsquelle (L/N/PE)" />
+  <EGTSpannungsquelle x="32 640 64 640" f="0" urms="230" fr="50" des="U1" />
+</cir>

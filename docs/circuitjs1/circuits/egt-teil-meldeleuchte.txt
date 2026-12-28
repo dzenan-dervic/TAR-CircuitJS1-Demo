@@ -1,0 +1,4 @@
+<cir f="513" ts="0.00005" ic="5.023272298708815" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="192 672 392 675" f="4" si="18" te="Meldeleuchte" />
+  <EGTMeldeleuchte x="192 736 240 784" f="81921" sx="3" sy="3" des="E1" np="2" nv="24" meld="1" />
+</cir>

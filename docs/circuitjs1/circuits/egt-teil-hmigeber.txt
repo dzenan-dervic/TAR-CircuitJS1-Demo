@@ -1,0 +1,4 @@
+<cir f="257" ts="0.00002" ic="10.20027730826997" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="240 -272 440 -269" f="4" si="18" te="HMI-Geber (Klemme I)" />
+  <EGTHmiGeber x="240 -144 240 -208" f="0" wf="1" fr="40" maxv="230" nm="I1" fkt="Taster EIN" />
+</cir>

@@ -266,11 +266,7 @@ public class UIManager {
 
 	menus.conventionCheckItem.setCommand(
 		new Command() { public void execute(){
-		    setOptionInStorage("conventionalCurrent", menus.conventionCheckItem.getState());
-		    String cc = CircuitElm.currentColor.getHexValue();
-		    // change the current color if it hasn't changed from the default
-		    if (cc.equals("#ffff00") || cc.equals("#00ffff"))
-			CircuitElm.currentColor = menus.conventionCheckItem.getState() ? Color.yellow : Color.cyan;
+		    setConventionalCurrent(menus.conventionCheckItem.getState());
 		}
 	});
 	menus.conventionCheckItem.setState(convention);
@@ -1791,6 +1787,16 @@ public class UIManager {
 	    Storage stor = Storage.getLocalStorageIfSupported();
 	    mouse.wheelSensitivity = Double.parseDouble(stor.getItem("wheelSensitivity"));
 	} catch (Exception e) {}
+    }
+
+    /** Stromrichtung für Menü und JavaScript-Schnittstelle umstellen. */
+    void setConventionalCurrent(boolean on) {
+	menus.conventionCheckItem.setState(on);
+	setOptionInStorage("conventionalCurrent", on);
+	String cc = CircuitElm.currentColor.getHexValue();
+	// change the current color if it hasn't changed from the default
+	if (cc.equals("#ffff00") || cc.equals("#00ffff"))
+	    CircuitElm.currentColor = on ? Color.yellow : Color.cyan;
     }
 
     boolean getOptionFromStorage(String key, boolean val) {

@@ -1,0 +1,4 @@
+<cir f="1" ts="0.000005" ic="16.817414165184545" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="240 560 440 563" f="4" si="18" te="Abzweigdose" />
+  <EGTAbzweigdose x="240 624 368 736" f="0" des="X2" />
+</cir>

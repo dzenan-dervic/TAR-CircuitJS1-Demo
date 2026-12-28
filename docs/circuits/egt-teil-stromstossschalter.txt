@@ -1,0 +1,4 @@
+<cir f="257" ts="0.000005" ic="16.817414165184545" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="1616 640 1816 643" f="4" si="18" te="Stromstoßschalter (zusammen)" />
+  <EGTStromstossschalter x="1616 704 1632 704" f="1" sx="6" sy="7" des="Q1" nno="1" nnc="0" np="5" nv="230" lat="0" />
+</cir>

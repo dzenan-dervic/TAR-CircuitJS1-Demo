@@ -1,0 +1,4 @@
+<cir f="769" ts="0.000005" ic="382.76258214399064" cb="37" pb="50" vr="5" mts="5e-11">
+  <x x="1616 624 1816 627" f="4" si="18" te="Zeitrelais-Spule (Ein/Aus/Kombiniert/Blinkend)" />
+  <EGTZeitrelaisSpule x="1616 688 1696 688" f="1" sx="3" sy="3" des="K1" del="1" np="15" nv="230" />
+</cir>

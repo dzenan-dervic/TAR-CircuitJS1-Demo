@@ -1,0 +1,4 @@
+<cir f="1793" ts="0.00002" ic="1000" cb="50" pb="50" vr="5">
+  <x x="160 288 360 291" f="4" si="18" te="Treppenlichtautomat" />
+  <EGTTreppenlicht x="160 352 304 464" f="0" sx="9" sy="7" des="Q1" tw="1" rail="1" del="3" />
+</cir>

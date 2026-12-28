@@ -926,7 +926,8 @@ export function createEditor(ctx) {
     g.entries.forEach(({m})=>m.el.classList.remove('dragging'));
     if(g.recorded){
       const first=g.entries[0];
-      ctx.services.editor.moveEntries(g.entries,Math.round((first.m.x-first.x)/4)*4,Math.round((first.m.y-first.y)/4)*4);
+      const [dx,dy]=ctx.services.einstellungen.snapMove(first);
+      ctx.services.editor.moveEntries(g.entries,dx,dy);
       ctx.services.projekt.schedulePersist();ctx.state.ignorePanClick=true;
     }else if(g.toggleOnTap){ctx.services.editor.toggleSelection(g.m.id);ctx.state.ignorePanClick=true;}
     else if(!g.preserveOnTap&&ctx.state.selectedIds.size>1)ctx.services.editor.setSelection([g.m.id],g.m.id);
@@ -2464,12 +2465,8 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const now=performance.now();
     const elapsed=ctx.state.lastDotTime===null?1000/60:Math.min(100,Math.max(0,now-ctx.state.lastDotTime));
     ctx.state.lastDotTime=now;
-    let electronFlow=Number(snap.currentMult)<0;
-    try{
-      // CircuitJS lädt seine Einstellung pro Frame. Die Werkstatt folgt auch späteren Menüänderungen.
-      const convention=localStorage.getItem('conventionalCurrent');
-      if(convention!==null)electronFlow=convention==='false';
-    }catch(e){}
+    // Die Werkstatt folgt auch Änderungen im Menü des Simulators.
+    const electronFlow=ctx.services.einstellungen.electronFlow()??Number(snap.currentMult)<0;
     ctx.state.wires.forEach((w,i)=>{
       const display=ctx.services.editor.displayWireCurrent(w,snap),cur=display.current;
       if(!display.active){ctx.state.dotPos[i]=0;return;}

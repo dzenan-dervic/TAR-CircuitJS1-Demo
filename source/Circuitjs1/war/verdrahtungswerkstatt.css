@@ -1258,7 +1258,7 @@ button.parts-tab:focus-visible,button.inspector-tab:focus-visible {outline: 3px 
 
 @media (pointer: coarse) {
   .board-bar .view-controls .ui-btn,.board-bar .current-display #showCurrent,.board-bar .control-cluster #zoom,.board-bar .board-more summary {min-height: var(--control-h)}
-  .board-bar .control-cluster .ui-btn,.board-bar .board-more summary {min-width: 44px}
+  .board-bar .control-cluster .ui-btn,.board-bar .board-more summary {min-width: var(--control-h)}
   .board-bar .current-speed-body {height: var(--control-h)}
   .board-bar .current-speed-body input {height: 38px}
   .toolbar .view-btn,.toolbar .work-mode button,.toolbar .simulation-controls .ui-btn {min-height: var(--control-h)}
@@ -1608,6 +1608,13 @@ button.parts-tab:focus-visible,button.inspector-tab:focus-visible {outline: 3px 
 @media (pointer: coarse),(max-width: 1100px) {
   :root {--control-h: 44px}
 }
+/* Einstellungen → Größe der Knöpfe. „Auto“ lässt die Regel darüber gelten. */
+:root[data-knoepfe="normal"] {--control-h: 36px}
+:root[data-knoepfe="gross"] {--control-h: 44px}
+[data-knoepfe="gross"] .board-bar .view-controls .ui-btn,[data-knoepfe="gross"] .board-bar .current-display #showCurrent,[data-knoepfe="gross"] .board-bar .control-cluster #zoom,[data-knoepfe="gross"] .board-bar .board-more summary,[data-knoepfe="gross"] #selectionTool {min-height: var(--control-h)}
+[data-knoepfe="gross"] .board-bar .control-cluster .ui-btn,[data-knoepfe="gross"] .board-bar .board-more summary {min-width: var(--control-h)}
+[data-knoepfe="gross"] .board-bar .current-speed-body {height: var(--control-h)}
+[data-knoepfe="gross"] .board-bar .current-speed-body input {height: 38px}
 
 /* Auswahlfelder ohne eigene Regel wie die übrigen Eingabefelder */
 .dev-menu select {border: 1px solid #a5b0a3; border-radius: var(--radius-control); background: #fff}
@@ -1615,3 +1622,42 @@ button.parts-tab:focus-visible,button.inspector-tab:focus-visible {outline: 3px 
 /* Texte ohne eigene Regel an die vier Größen angleichen */
 .app-header .student-help-entry,#referenceLabel,#selectionCount {font-size: var(--text-body)}
 #recoveryStatus {font-size: var(--text-small)}
+#recoveryStatus[data-state="ok"] {display: inline-flex; align-items: center; gap: 6px; color: var(--shell-muted); white-space: nowrap}
+#recoveryStatus[data-state="ok"]::before {content: ""; width: 9px; height: 5px; margin-top: -3px; border: solid #158556; border-width: 0 0 2px 2px; transform: rotate(-45deg)}
+
+/* Kopfzeile: Hilfe und Einstellungen */
+.app-tools {display: flex; gap: 8px; flex: none; padding-left: 8px; border-left: 1px solid var(--shell-line)}
+.app-header .app-tools .student-help-entry,.app-header .app-tools .ui-btn {width: var(--control-h); min-width: var(--control-h); height: var(--control-h); min-height: 0; margin: 0; padding: 0; display: grid; place-items: center; border: 1px solid var(--shell-line); background: #fff; color: var(--shell-ink)}
+.app-header .app-tools button:hover {background: var(--shell-soft)}
+.app-header .app-tools svg {width: 19px; height: 19px}
+
+/* Einstellungen */
+#settingsDialog {width: min(860px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--shell-line); border-radius: var(--radius-panel); color: var(--shell-ink); background: #fff; box-shadow: 0 20px 54px #15251e38}
+#settingsDialog[open] {display: flex; flex-direction: column}
+#settingsDialog::backdrop {background: #15251e70}
+.settings-head {display: flex; align-items: center; justify-content: space-between; flex: none; padding: 12px 20px; border-bottom: 1px solid var(--shell-line)}
+.settings-head h2 {margin: 0; font-size: var(--text-title)}
+.settings-body {display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; min-height: 0; padding: 4px 20px 12px; overflow-y: auto; overscroll-behavior: contain}
+.settings-body h3 {margin: 14px 0 0; color: var(--shell-accent); font-size: var(--text-body)}
+.setting {padding: 10px 0}
+.setting + .setting {border-top: 1px solid var(--shell-line)}
+.setting-row {display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px}
+.setting-name {font-size: var(--text-body); font-weight: 650}
+.setting p {margin: 4px 0 0; color: var(--shell-muted); font-size: var(--text-small); line-height: 1.45}
+.setting-range {display: inline-flex; align-items: center; gap: 10px; min-height: var(--control-h); font-size: var(--text-body); font-weight: 650}
+.setting-range input {width: 150px; height: var(--control-h); margin: 0; accent-color: var(--shell-accent)}
+.setting-range output {min-width: 42px; text-align: right}
+.setting-choice {display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--shell-line); border-radius: var(--radius-panel); background: #e9eee9}
+.setting-choice label {position: relative; display: block; cursor: pointer}
+.setting-choice input {position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer}
+.setting-choice label > span {display: grid; place-items: center; min-height: var(--control-h); padding: 0 12px; border-radius: var(--radius-control); color: #52635a; font-size: var(--text-body); font-weight: 650; white-space: nowrap}
+.setting-choice label:hover > span {background: #f7faf7}
+.setting-choice input:checked + span {color: #075f5a; background: #fff; box-shadow: 0 1px 3px #1f3c2b24}
+.setting-choice input:focus-visible + span {outline: 3px solid var(--shell-accent); outline-offset: 1px}
+.settings-foot {display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; flex: none; padding: 12px 20px; border-top: 1px solid var(--shell-line); background: var(--shell-soft)}
+.settings-foot p {flex: 1 1 220px; margin: 0; color: var(--shell-muted); font-size: var(--text-small)}
+.settings-foot .ui-btn {min-height: var(--control-h); padding: 7px 16px; border-radius: var(--radius-control); font-size: var(--text-body)}
+.settings-foot .primary {border-color: var(--shell-accent); background: var(--shell-accent); color: #fff}
+.settings-foot .primary:hover {background: #005750}
+@media (max-width: 720px) {.settings-body {grid-template-columns: 1fr}}
+@media (forced-colors: active) {.setting-choice input:checked + span {outline: 2px solid Highlight}}

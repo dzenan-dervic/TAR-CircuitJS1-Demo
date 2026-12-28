@@ -1,0 +1,4 @@
+<cir f="1" ts="0.000005" ic="16.817414165184545" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="256 800 456 803" f="4" si="18" te="Ausschalter (rastend)" />
+  <EGTAusschalter x="256 864 352 960" f="0" p="1" des="Q1" w="96" h="96" />
+</cir>

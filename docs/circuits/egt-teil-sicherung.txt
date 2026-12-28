@@ -1,0 +1,4 @@
+<cir f="769" ts="0.00005" ic="382.76258214399064" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="624 192 824 195" f="4" si="18" te="Sicherung / Leitungsschutzschalter (LS)" />
+  <EGTSicherung x="624 256 688 336" f="1" sx="4" sy="5" des="F1" poles="1" in="6" ch="1" />
+</cir>

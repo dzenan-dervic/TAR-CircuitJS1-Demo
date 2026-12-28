@@ -1,0 +1,5 @@
+<cir f="513" ts="0.00005" ic="382.76258214399064" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="96 256 296 259" f="4" si="18" te="Schütz-Leistungskontakte" />
+  <EGTSchuetzSpule x="96 320 144 368" f="1" sx="3" sy="3" des="Q1" np="15" nv="230" L="10.752297974362593" />
+  <EGTSchuetzLeistungskontakte x="240 328 352 392" f="1" sx="7" sy="4" des="Q1" />
+</cir>

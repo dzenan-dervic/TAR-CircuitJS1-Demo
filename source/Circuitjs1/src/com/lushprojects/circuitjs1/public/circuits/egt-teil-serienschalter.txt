@@ -1,0 +1,4 @@
+<cir f="257" ts="0.000005" ic="16.817414165184545" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="624 400 824 403" f="4" si="18" te="Serienschalter (rastend)" />
+  <EGTSerienschalter x="624 464 736 560" f="0" p="1" des="Q2" w="112" h="96" c1="1" c2="1" />
+</cir>

@@ -1,0 +1,4 @@
+<cir f="257" ts="0.000005" ic="16.817414165184545" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="608 320 808 323" f="4" si="18" te="Stromstoß-Spule" />
+  <EGTStromstossSpule x="608 384 656 432" f="16385" sx="3" sy="3" des="Q1" np="5" nv="230" lat="0" />
+</cir>

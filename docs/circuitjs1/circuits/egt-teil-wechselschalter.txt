@@ -1,0 +1,4 @@
+<cir f="257" ts="0.000005" ic="16.817414165184545" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="624 608 824 611" f="4" si="18" te="Wechselschalter (rastend)" />
+  <EGTWechselschalter x="624 672 720 768" f="0" des="Q3" w="96" h="96" />
+</cir>

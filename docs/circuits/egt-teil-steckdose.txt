@@ -1,0 +1,4 @@
+<cir f="1" ts="0.000005" ic="16.817414165184545" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="768 864 968 867" f="4" si="18" te="Steckdose (Schuko)" />
+  <EGTSteckdose x="768 928 864 928" f="0" sx="3" sy="2" des="X1" />
+</cir>

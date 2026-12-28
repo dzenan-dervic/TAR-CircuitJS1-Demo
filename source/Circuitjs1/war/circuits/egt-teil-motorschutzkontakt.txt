@@ -1,0 +1,4 @@
+$ 257 0.00002 40 50 5.0
+x 752 992 952 992 4 18 Motorschutz-Meldekontakt
+481 752 1056 880 1184 1 8 8 F1 3.4 5 13 true
+485 976 1056 1024 1120 3 3 4 F1 Schutzmeldung

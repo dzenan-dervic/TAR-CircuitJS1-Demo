@@ -1,0 +1,5 @@
+<cir f="513" ts="0.00005" ic="382.76258214399064" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="1008 320 1208 323" f="4" si="18" te="Überlastrelais-Kontakt" />
+  <EGTUeberlastHeizleiter x="1008 384 1120 448" f="1" sx="7" sy="4" des="F3" iset="3.4" tt="5" />
+  <EGTUeberlastKontakt x="1216 384 1264 448" f="3" sx="3" sy="4" des="F3" />
+</cir>

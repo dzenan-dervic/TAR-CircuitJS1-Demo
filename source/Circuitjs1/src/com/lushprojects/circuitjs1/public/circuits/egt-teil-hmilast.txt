@@ -1,0 +1,4 @@
+<cir f="257" ts="0.00002" ic="10.20027730826997" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="160 144 360 147" f="4" si="18" te="HMI-Ausgang (Klemme Q)" />
+  <EGTHmiLast x="160 208 160 256" f="4" te="Q1" fkt="Motor / Pumpe" />
+</cir>

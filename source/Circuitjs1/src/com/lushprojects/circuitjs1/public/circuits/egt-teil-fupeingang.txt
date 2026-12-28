@@ -1,0 +1,4 @@
+<cir f="257" ts="0.00002" ic="40.34287934927352" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="96 80 296 83" f="4" si="18" te="FUP-Eingang (I)" />
+  <EGTFupEingang x="96 144 128 176" f="1" ch="1" sps="A1" />
+</cir>

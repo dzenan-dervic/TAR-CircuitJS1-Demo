@@ -1,0 +1,4 @@
+<cir f="1" ts="0.000005" ic="16.817414165184545" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="144 96 344 99" f="4" si="18" te="Installationsleitung (Übersicht)" />
+  <EGTInstallationsleitung x="144 160 304 160" f="0" role="2" bez="3" col="#8B4513" />
+</cir>

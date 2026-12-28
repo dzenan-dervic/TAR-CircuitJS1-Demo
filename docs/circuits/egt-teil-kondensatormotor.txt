@@ -1,0 +1,4 @@
+<cir f="257" ts="0.000005" ic="8.317675255139995" cb="50" pb="50" vr="5" mts="5e-11">
+  <x x="224 160 424 163" f="4" si="18" te="Kondensatormotor (Klemmbrett)" />
+  <EGTKondensatormotor x="224 224 336 336" f="8388608" sx="7" sy="7" des="M1" un="230" pn="250" ru="35" rz="55" lu="0.18" lz="0.24" j="0.12" b="0.65" />
+</cir>
