@@ -15,7 +15,6 @@ export function createSimulation(ctx) {
     });
   }
   function operateProtection(m,action){
-    ctx.services.projekt.remember();
     ctx.services.simulation.applyProtectionLocal(m,action);
     m.pendingProtection=action;
     m.protectionSent=false;
@@ -110,7 +109,7 @@ export function createSimulation(ctx) {
     if(ctx.state.simMode==='paused')return 'Eingefroren · Spannung bleibt. Elektrische Änderungen erfordern den Wechsel in Aufbau.';
     return 'Betrieb · Spannung an. Zum elektrischen Ändern in Aufbau wechseln.';
   }
-  function noteWiringReset(){if(ctx.services.simulation.liveMode())ctx.services.editor.say('Ader geändert. Angezoogene Schütze fallen ab, die Simulation wird neu aufgebaut.');}
+  function noteWiringReset(){if(ctx.services.simulation.liveMode())ctx.services.editor.say('Ader geändert. Angezogene Schütze fallen ab, die Simulation wird neu aufgebaut.');}
   function paintHint(){
     const el=ctx.dom.$('#hint'),line=el&&el.parentElement;
     if(!el)return;
@@ -271,7 +270,8 @@ export function createSimulation(ctx) {
     return {schema:1,revision:++ctx.state.importSeq,running:false,supplyOn:ctx.state.powered,components:ctx.state.modules.filter(ctx.services.simulation.electricalModule).map(m=>({ports:m.type==='connector'?ctx.services.editor.connectorPorts(m):undefined,resistance:m.resistance,potPosition:m.potPosition,motionDelay:m.motionDelay,threeWire:m.threeWire,motorConnection:m.motorConnection,nominalDelta:m.nominalDelta,timerMode:m.timerMode,delayOn:m.delayOn,delayOff:m.delayOff,ratedCurrent:m.ratedCurrent,characteristic:m.characteristic,protectionOn:m.protectionOn,protectionTripped:m.protectionTripped,protectionReason:m.protectionReason,relayContacts:m.relayContacts,id:m.id,type:m.type,parentId:m.parent||null,parent:m.parent||null,pilotTag:ctx.services.editor.isCombinedTaster(m)?ctx.services.editor.lampTag(m):undefined,designation:m.type==='auxiliary'?m.parent:m.id,slide:m.slide,selection:m.selection,nomV:Number.isFinite(m.nomV)?m.nomV:24,nomP:Number.isFinite(m.nomP)?m.nomP:(m.type==='contactor'?4:50),voltage:Number.isFinite(m.voltage)?m.voltage:24,ratedKw:Number.isFinite(m.ratedKw)?m.ratedKw:1.5,cosPhi:Number.isFinite(m.cosPhi)?m.cosPhi:0.8,eta:Number.isFinite(m.eta)?m.eta:0.8,poles:ctx.services.editor.isProtection(m)?m.poles:m.type==='terminal'?ctx.services.editor.terminalPoles(m):0,span:m.type==='terminal'?ctx.services.editor.terminalSpan(m):1,terminalVersion:m.type==='terminal'&&m.terminalVersion===2?2:undefined,bridges:m.type==='terminal'&&m.terminalVersion===2?ctx.services.editor.terminalLinks(m):undefined,railPotential:m.type==='rail'?m.railPotential:undefined,singleRail:m.type==='rail'&&!!m.railPotential,screws:m.type==='rail'?ctx.services.editor.railScrews(m):0})),wires:ctx.state.wires.map((w,i)=>({id:'w'+i,a:w.a,b:w.b}))};
   }
   function scheduleSync(){
-    if(!ctx.state.engine||!ctx.state.engineOk)return;
+    // Nach einem gescheiterten Import darf die nächste Änderung es wieder versuchen.
+    if(!ctx.state.engine||(!ctx.state.engineOk&&!ctx.state.engineImportError))return;
     clearTimeout(ctx.state.syncTimer);
     ctx.state.syncTimer=setTimeout(ctx.services.simulation.syncEngine,80);
   }
@@ -445,7 +445,6 @@ export function createSimulation(ctx) {
         api.workbench.onPotentiometerPosition = (id,position) => {
           const m=ctx.state.modules.find(m=>m.id===id&&m.type==='potentiometer');
           if(!m||!Number.isFinite(position)||position<0||position>1||m.potPosition===position)return;
-          ctx.services.projekt.remember();
           m.potPosition=position;
           if(ctx.state.editTarget===m&&ctx.dom.$('#devPotPosition'))ctx.dom.$('#devPotPosition').value=String(Math.round(position*100));
           ctx.services.editor.paintPot(m);

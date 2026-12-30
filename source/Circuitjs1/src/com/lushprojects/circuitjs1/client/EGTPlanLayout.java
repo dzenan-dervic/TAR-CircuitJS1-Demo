@@ -127,7 +127,7 @@ class EGTPlanLayout {
     private double itemCost(int index) {
 	Item item = items[index];
 	// Quellen stehen links oben, alles andere möglichst nah daran.
-	double cost = item.source ? item.x * .6 + item.y * .3 : (Math.abs(item.x) + Math.abs(item.y)) * .06;
+	double cost = placeCost(item);
 	for (int k : linksOf[index]) cost += linkCost(links[k]);
 	return cost;
     }
@@ -140,27 +140,60 @@ class EGTPlanLayout {
 	return Math.min(x1, x2) < item.x + item.bodyRight && Math.max(x1, x2) > item.x + item.bodyLeft
 	    && Math.min(y1, y2) < item.y + item.bodyBottom && Math.max(y1, y2) > item.y + item.bodyTop;
     }
+    // Je Leitung: Symbole auf dem Weg erst waagerecht (first) und erst senkrecht (second).
+    private int[] first, second, nextFirst, nextSecond;
+    private double placeCost(Item item) {
+	return item.source ? item.x * .6 + item.y * .3 : (Math.abs(item.x) + Math.abs(item.y)) * .06;
+    }
+    /** Steht das Symbol im Weg? Bit 1: erst waagerecht, Bit 2: erst senkrecht. */
+    private int inTheWay(Item item, Link link) {
+	Item a = items[link.a], b = items[link.b];
+	int ax = a.x + a.postX[link.postA], ay = a.y + a.postY[link.postA];
+	int bx = b.x + b.postX[link.postB], by = b.y + b.postY[link.postB];
+	int result = covers(item, ax, ay, bx, ay) || covers(item, bx, ay, bx, by) ? 1 : 0;
+	return covers(item, ax, ay, ax, by) || covers(item, ax, by, bx, by) ? result | 2 : result;
+    }
+    private void countCovers(int k, int[] one, int[] two) {
+	one[k] = two[k] = 0;
+	for (Item item : items) {
+	    if (!item.linked) continue;
+	    int way = inTheWay(item, links[k]);
+	    one[k] += way & 1; two[k] += way >> 1;
+	}
+    }
     /** Gesamtkosten samt Symbolen, die einer Leitung im Weg stehen. */
     private double total() {
 	double cost = 0;
-	for (int i = 0; i < items.length; i++) {
-	    Item item = items[i];
-	    if (item.linked) cost += item.source ? item.x * .6 + item.y * .3 : (Math.abs(item.x) + Math.abs(item.y)) * .06;
-	}
-	for (Link link : links) {
-	    cost += linkCost(link);
-	    Item a = items[link.a], b = items[link.b];
-	    int ax = a.x + a.postX[link.postA], ay = a.y + a.postY[link.postA];
-	    int bx = b.x + b.postX[link.postB], by = b.y + b.postY[link.postB];
-	    int first = 0, second = 0;
-	    for (Item item : items) {
-		if (!item.linked) continue;
-		if (covers(item, ax, ay, bx, ay) || covers(item, bx, ay, bx, by)) first++;
-		if (covers(item, ax, ay, ax, by) || covers(item, ax, by, bx, by)) second++;
-	    }
-	    cost += Math.min(first, second) * COVERED;
+	for (Item item : items) if (item.linked) cost += placeCost(item);
+	first = new int[links.length]; second = new int[links.length];
+	nextFirst = new int[links.length]; nextSecond = new int[links.length];
+	for (int k = 0; k < links.length; k++) {
+	    countCovers(k, first, second);
+	    cost += linkCost(links[k]) + Math.min(first[k], second[k]) * COVERED;
 	}
 	return cost;
+    }
+    /** Änderung der Gesamtkosten, wenn das Symbol von x, y an seine jetzige Stelle rückt. Rechnet nur nach, was sich ändert. */
+    private double totalChange(int index, int x, int y) {
+	Item item = items[index];
+	int newX = item.x, newY = item.y;
+	double change = itemCost(index);
+	for (int k = 0; k < links.length; k++) {
+	    Link link = links[k];
+	    if (link.a == index || link.b == index) countCovers(k, nextFirst, nextSecond);
+	    else {
+		int now = inTheWay(item, link);
+		item.x = x; item.y = y;
+		int before = inTheWay(item, link);
+		item.x = newX; item.y = newY;
+		nextFirst[k] = first[k] + (now & 1) - (before & 1); nextSecond[k] = second[k] + (now >> 1) - (before >> 1);
+	    }
+	    change += (Math.min(nextFirst[k], nextSecond[k]) - Math.min(first[k], second[k])) * COVERED;
+	}
+	item.x = x; item.y = y;
+	change -= itemCost(index);
+	item.x = newX; item.y = newY;
+	return change;
     }
 
     private int[] movable() {
@@ -239,9 +272,12 @@ class EGTPlanLayout {
 	    int x = item.x, y = item.y;
 	    propose(index, 64);
 	    if (item.x == x && item.y == y) continue;
-	    double next = free(index) ? total() : Double.MAX_VALUE;
-	    if (next < cost) cost = next;
-	    else { item.x = x; item.y = y; }
+	    double change = free(index) ? totalChange(index, x, y) : 0;
+	    if (change < -1e-6) {
+		cost += change;
+		int[] swap = first; first = nextFirst; nextFirst = swap;
+		swap = second; second = nextSecond; nextSecond = swap;
+	    } else { item.x = x; item.y = y; }
 	}
 	return cost;
     }
@@ -283,6 +319,7 @@ class EGTPlanLayout {
 
     /** known: Symbole haben schon eine Lage und sollen möglichst dort bleiben. */
     void arrange(boolean known) {
+	if (items.length == 0) return;
 	int[] open = movable();
 	boolean pinned = false;
 	for (Item item : items) pinned |= item.fixed && item.linked;
@@ -300,8 +337,10 @@ class EGTPlanLayout {
 	if (!pinned) {
 	    // Viele Entwürfe grob schätzen, nur die besten zeichnen. Ein bekannter Plan weicht nur, wenn es sich deutlich lohnt.
 	    double limit = known ? best * .8 : best;
-	    // Kleine Schaltungen rechnen schnell und dürfen mehr Entwürfe ausprobieren.
-	    int attempts = links.length > 15 ? ATTEMPTS : 3 * ATTEMPTS, drawn = links.length > 15 ? DRAWN : 5 * DRAWN;
+	    // Kleine Schaltungen rechnen schnell und dürfen mehr Entwürfe ausprobieren. Ein großer bekannter Plan
+	    // bekommt nur wenige, sonst wartet man nach jeder Leitung.
+	    boolean small = links.length <= 15, large = known && links.length > LARGE;
+	    int attempts = small ? 3 * ATTEMPTS : large ? 2 : ATTEMPTS, drawn = small ? 5 * DRAWN : large ? 1 : DRAWN;
 	    int[][] drafts = new int[drawn][];
 	    double[] guesses = new double[drawn];
 	    Arrays.fill(guesses, Double.MAX_VALUE);
@@ -329,7 +368,7 @@ class EGTPlanLayout {
 	if (pinned) park();
     }
 
-    private static final int ATTEMPTS = 8, DRAWN = 2, STEPS = 1000;
+    private static final int ATTEMPTS = 8, DRAWN = 2, STEPS = 1000, LARGE = 40;
 
     /** Kreuzungen, wenn jede Leitung höchstens einmal abbiegt. */
     private int guessCrossings() {
@@ -416,12 +455,15 @@ class EGTPlanLayout {
     private static final int BLOCKED = 1, HORIZONTAL = 2, VERTICAL = 4, CORNER = 8, TEXT = 16, WORD = 32, EDGE = 64;
     private int cols, rows, originX, originY;
     private byte[] cells;
+    // Wie viele Leitungen die Zelle waagerecht, senkrecht und als Ecke belegen.
+    private short[] users;
     private int[] cost, from, stamp, heapKey, heapScore;
     private int heapSize, round;
 
     /** Raster anlegen: Körper und Anschlüsse sperren, Beschriftungen nur ungern überqueren. */
     void openGrid() {
 	int x1 = Integer.MAX_VALUE, y1 = Integer.MAX_VALUE, x2 = Integer.MIN_VALUE, y2 = Integer.MIN_VALUE;
+	if (items.length == 0) x1 = y1 = x2 = y2 = 0;
 	for (Item item : items) {
 	    x1 = Math.min(x1, item.x + item.left); y1 = Math.min(y1, item.y + item.top);
 	    x2 = Math.max(x2, item.x + item.right); y2 = Math.max(y2, item.y + item.bottom);
@@ -429,6 +471,7 @@ class EGTPlanLayout {
 	originX = snap(x1, GRID) - 14 * GRID; originY = snap(y1, GRID) - 14 * GRID;
 	cols = (x2 - originX) / GRID + 15; rows = (y2 - originY) / GRID + 15;
 	cells = new byte[cols * rows];
+	users = new short[cells.length * 3];
 	if (cost == null || cost.length < cells.length * 4) {
 	    cost = new int[cells.length * 5]; from = new int[cost.length]; stamp = new int[cost.length];
 	    heapKey = new int[4096]; heapScore = new int[4096]; round = 0;
@@ -472,10 +515,16 @@ class EGTPlanLayout {
 		int cell = cell(a.x + k * stepX, a.y + k * stepY);
 		if (cell < 0) continue;
 		boolean corner = (k == 0 && i > 1) || (k == length && i < route.size() - 1);
-		if (add) cells[cell] |= flag | (corner ? CORNER : 0);
-		else cells[cell] &= ~(flag | (corner ? CORNER : 0));
+		// Mehrere Leitungen teilen sich Zellen, etwa an Klemmen. Erst die letzte gibt die Zelle frei.
+		count(3 * cell + (flag == HORIZONTAL ? 0 : 1), cell, flag, add);
+		if (corner) count(3 * cell + 2, cell, CORNER, add);
 	    }
 	}
+    }
+
+    private void count(int slot, int cell, int flag, boolean add) {
+	users[slot] += add ? 1 : -1;
+	if (users[slot] > 0) cells[cell] |= flag; else cells[cell] &= ~flag;
     }
 
     private void push(int key, int score) {
@@ -598,7 +647,7 @@ class EGTPlanLayout {
 	    boolean better = false;
 	    for (int i : order) {
 		ArrayList<Point> old = routes.get(i);
-		if (old != null) { occupy(old, false); reoccupy(routes, i); }
+		if (old != null) occupy(old, false);
 		int price = old == null ? Integer.MAX_VALUE : priceOf(old);
 		ArrayList<Point> next = route(starts.get(i).x, starts.get(i).y, ends.get(i).x, ends.get(i).y);
 		if (next != null && routeCost < price) { routes.set(i, next); better = true; }
@@ -608,14 +657,8 @@ class EGTPlanLayout {
 	}
 	return routes;
     }
-    // Gemeinsame Zellen, etwa an Klemmen, gehören auch den anderen Leitungen.
-    private void reoccupy(ArrayList<ArrayList<Point>> routes, int except) {
-	for (int k = 0; k < routes.size(); k++) if (k != except && routes.get(k) != null) occupy(routes.get(k), true);
-	for (ArrayList<Point> route : laid) occupy(route, true);
-    }
-    /** Leitungen, die ihren Weg behalten. */
-    final ArrayList<ArrayList<Point>> laid = new ArrayList<ArrayList<Point>>();
-    void keep(ArrayList<Point> route) { laid.add(route); occupy(route, true); }
+    /** Eine Leitung, die ihren Weg behält. */
+    void keep(ArrayList<Point> route) { occupy(route, true); }
 
     private static int reach(ArrayList<Point> starts, ArrayList<Point> ends, int i) {
 	return Math.abs(starts.get(i).x - ends.get(i).x) + Math.abs(starts.get(i).y - ends.get(i).y);

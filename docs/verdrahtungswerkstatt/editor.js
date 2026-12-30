@@ -1,6 +1,6 @@
 // Bauteile platzieren, Leitungen verbinden und die Montagefläche zeichnen.
 import {bindSideTabs} from './seitenreiter.js';
-import {relayContactSet} from './projektdatei.js';
+import {MAX_MODULES, MAX_NOMINAL_POWER, MAX_VOLTAGE, MAX_WIRES, relayContactSet} from './projektdatei.js?v=grenzen';
 import {crossings, findRoute, layoutScore, lines, orderLanes, routeCost, tightLength} from './leitungsfuehrung.js?v=5';
 const TAB_HINT = '\nZum Verschieben nach oben oder unten ziehen (Tastatur: Alt+Pfeiltasten)';
 
@@ -148,7 +148,7 @@ export function createEditor(ctx) {
     const letters=base.includes(prefix)||!prefix?base.slice():base.concat(prefix);
     const current=letters.includes(prefix)?prefix:letters[0];
     const select=letters.length===1?'<span class="tag-prefix">'+letters[0]+'</span><input type="hidden" id="devPrefix" value="'+letters[0]+'">':'<select id="devPrefix" aria-label="Kennbuchstabe">'+letters.map(p=>'<option value="'+p+'"'+(p===current?' selected':'')+'>'+p+'</option>').join('')+'</select>';
-    return '<div class="tag-field"><span>Kennzeichnung</span><div class="tag-row">'+select+'<input id="devNumber" type="number" min="1" max="99" step="1" value="'+(n||1)+'" aria-label="Kennnummer"></div></div>';
+    return '<div class="tag-field"><span>Kennzeichnung</span><div class="tag-row">'+select+'<input id="devNumber" type="number" min="1" max="999" step="1" value="'+(n||1)+'" aria-label="Kennnummer"></div></div>';
   }
   function readTag(m){
     if(!ctx.config.tagPrefixes[m.type]||!ctx.dom.$('#devPrefix')||!ctx.dom.$('#devNumber'))return null;
@@ -156,9 +156,10 @@ export function createEditor(ctx) {
     const allowed=new Set(tagLetters(m));
     const {prefix:current,part}=ctx.services.editor.splitTag(m.id);if(current)allowed.add(current);
     if(!allowed.has(prefix))return {ok:false,error:'Buchstabe nicht zulässig.'};
-    if(!Number.isInteger(n)||n<1||n>99)return {ok:false,error:'Nummer 1 bis 99.'};
     const id=prefix+n+part;
-    if(id!==m.id&&(usedTags(ctx.state.modules,m).has(id)||isCombinedTaster(m)&&lampTag(m)===id))return {ok:false,error:id+' ist schon vergeben.'};
+    if(id===m.id)return {ok:true,id};
+    if(!Number.isInteger(n)||n<1||n>999)return {ok:false,error:'Nummer 1 bis 999.'};
+    if(usedTags(ctx.state.modules,m).has(id)||isCombinedTaster(m)&&lampTag(m)===id)return {ok:false,error:id+' ist schon vergeben.'};
     return {ok:true,id};
   }
   function terminalPoles(m){const n=Number(m.poles);return Number.isInteger(n)&&n>=2&&n<=12?n:6;}
@@ -814,8 +815,8 @@ export function createEditor(ctx) {
       controls.innerHTML=['n','ne','e','se','s','sw','w','nw'].map(edge=>'<button type="button" class="note-resize-grip" data-note-resize="'+edge+'" tabindex="-1" aria-label="Größe ändern"></button>').join('');el.append(controls);
       controls.querySelectorAll('[data-note-resize]').forEach(grip=>grip.addEventListener('pointerdown',e=>{
         if(e.button!==0||m.locked)return;e.preventDefault();e.stopPropagation();
-        const box=m.el.querySelector('.face').getBoundingClientRect();ctx.services.editor.cancel();ctx.services.projekt.remember();ctx.services.editor.selectModule(m.id);
-        ctx.state.gesture={kind:'resize-note',m,edge:grip.dataset.noteResize,x:e.clientX,y:e.clientY,startX:m.x,startY:m.y,startWidth:m.type==='junction'?m.boxWidth:m.noteWidth,startHeight:m.type==='junction'?m.boxHeight:m.noteHeight||Math.round(box.height),pointerId:e.pointerId};
+        const box=m.el.querySelector('.face').getBoundingClientRect();ctx.services.editor.cancel();const before=stepsBefore();ctx.services.projekt.remember();ctx.services.editor.selectModule(m.id);
+        ctx.state.gesture={kind:'resize-note',m,before,size:{boxWidth:m.boxWidth,boxHeight:m.boxHeight,noteWidth:m.noteWidth,noteHeight:m.noteHeight},edge:grip.dataset.noteResize,x:e.clientX,y:e.clientY,startX:m.x,startY:m.y,startWidth:m.type==='junction'?m.boxWidth:m.noteWidth,startHeight:m.type==='junction'?m.boxHeight:m.noteHeight||Math.round(box.height),pointerId:e.pointerId};
         el.classList.add('resizing');grip.setPointerCapture(e.pointerId);
       }));
     }
@@ -837,9 +838,8 @@ export function createEditor(ctx) {
       e.preventDefault();e.stopPropagation();ctx.services.editor.selectModule(m.id);ctx.services.editor.openSettings(m);
     });
     if(m.type==='potentiometer'){
-      const slider=el.querySelector('.pot-slider');let recorded=false;
-      slider.oninput=()=>{if(!recorded){ctx.services.projekt.remember();recorded=true;}m.potPosition=Number(slider.value)/100;if(ctx.state.editTarget===m&&ctx.dom.$('#devPotPosition'))ctx.dom.$('#devPotPosition').value=slider.value;ctx.services.editor.paintPot(m);if(ctx.state.engine?.setPotentiometer)ctx.state.engine.setPotentiometer(m.id,m.resistance,m.potPosition);ctx.services.projekt.schedulePersist();ctx.services.simulation.refreshLive();};
-      slider.onchange=()=>{recorded=false;};slider.onblur=()=>{recorded=false;};
+      const slider=el.querySelector('.pot-slider');
+      slider.oninput=()=>{m.potPosition=Number(slider.value)/100;if(ctx.state.editTarget===m&&ctx.dom.$('#devPotPosition'))ctx.dom.$('#devPotPosition').value=slider.value;ctx.services.editor.paintPot(m);if(ctx.state.engine?.setPotentiometer)ctx.state.engine.setPotentiometer(m.id,m.resistance,m.potPosition);ctx.services.projekt.schedulePersist();ctx.services.simulation.refreshLive();};
     }
     if(m.type==='motion'){
       let last=0;const area=el.querySelector('.motion-detection');
@@ -872,8 +872,6 @@ export function createEditor(ctx) {
     if(m.type==='lineardrive'){
       ctx.services.editor.paintDrive(m,ctx.state.lastSnap);
       const slider=el.querySelector('.drive-position');
-      slider.addEventListener('pointerdown',()=>ctx.services.projekt.remember());
-      slider.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End','PageUp','PageDown'].includes(e.key))ctx.services.projekt.remember();});
       slider.addEventListener('input',()=>{const next=Number(slider.value)/1000;if(next>m.slide+1e-9)m.linealDir='rechts';else if(next<m.slide-1e-9)m.linealDir='links';m.slide=next;ctx.state.driveFrames.delete(m);ctx.services.editor.paintDrive(m,ctx.state.lastSnap);ctx.services.projekt.schedulePersist();});
     }
     if(ctx.services.editor.isInstallationSwitch(m)){
@@ -882,7 +880,7 @@ export function createEditor(ctx) {
       rocker.onclick=()=>ctx.services.editor.toggleInstallationSwitch(m);
     }
     if(m.type==='selector'){
-      const set=value=>{if(value===m.selection)return;ctx.services.projekt.remember();m.selection=value;if(ctx.state.engine?.setSelector)ctx.state.engine.setSelector(m.id,value);ctx.services.editor.paintSelector(m);ctx.services.simulation.refreshLive();};
+      const set=value=>{if(value===m.selection)return;m.selection=value;ctx.services.projekt.schedulePersist();if(ctx.state.engine?.setSelector)ctx.state.engine.setSelector(m.id,value);ctx.services.editor.paintSelector(m);ctx.services.simulation.refreshLive();};
       el.querySelectorAll('[data-selection]').forEach(b=>b.onclick=()=>set(Number(b.dataset.selection)));
       const knob=el.querySelector('.selector-knob');
       knob.onclick=()=>set(m.selection===0?1:m.selection===1?-1:0);
@@ -891,7 +889,7 @@ export function createEditor(ctx) {
     }
     const push=el.querySelector('.push');
     if(m.type==='emergency'){
-      const latch=active=>{if(m.latched===active)return;ctx.services.projekt.remember();m.latched=active;m.pressed=active;if(ctx.state.engine)ctx.state.engine.setPressed(m.id,active);ctx.services.editor.paintTaster(m);ctx.services.simulation.refreshLive();};
+      const latch=active=>{if(m.latched===active)return;m.latched=active;ctx.services.projekt.schedulePersist();m.pressed=active;if(ctx.state.engine)ctx.state.engine.setPressed(m.id,active);ctx.services.editor.paintTaster(m);ctx.services.simulation.refreshLive();};
       push.onclick=()=>latch(true);
       el.querySelector('.emergency-unlock').onclick=()=>latch(false);
       ctx.services.editor.paintTaster(m);
@@ -924,8 +922,20 @@ export function createEditor(ctx) {
   function moveModuleDrag(e){
     const g=ctx.state.gesture,dx=(e.clientX-g.x)/ctx.state.scale,dy=(e.clientY-g.y)/ctx.state.scale;
     if(!g.entries.length||(!g.recorded&&Math.hypot(dx,dy)<3))return;
-    if(!g.recorded){ctx.services.projekt.remember();g.recorded=true;}
+    if(!g.recorded){g.before=stepsBefore();ctx.services.projekt.remember();g.recorded=true;}
     ctx.services.editor.moveEntries(g.entries,dx,dy);ctx.services.editor.scheduleDraw();
+  }
+  const stepsBefore=()=>({history:[...ctx.state.history],future:ctx.state.future});
+  // Esc während des Ziehens: Lage, Größe und Verlauf stehen wieder wie vorher.
+  function revertDrag(){
+    const g=ctx.state.gesture;
+    if(!g?.before)return;
+    if(g.kind==='module')g.entries.forEach(({m,x,y})=>{m.x=x;m.y=y;ctx.services.editor.position(m);});
+    else if(g.kind==='resize-note'){
+      Object.assign(g.m,g.size,{x:g.startX,y:g.startY});ctx.services.editor.position(g.m);ctx.services.editor.paintDeviceFace(g.m);
+    }else return;
+    Object.assign(ctx.state,g.before);ctx.services.projekt.paintHistory();ctx.services.projekt.schedulePersist();
+    ctx.state.ignorePanClick=true;
   }
   function finishModuleDrag(){
     const g=ctx.state.gesture;ctx.state.gesture=null;
@@ -1008,6 +1018,36 @@ export function createEditor(ctx) {
     ctx.services.projekt.remember();ctx.services.editor.cancel();ctx.state.wires=ctx.state.wires.filter(w=>!ids.has(w.a.split('.')[0])&&!ids.has(w.b.split('.')[0]));
     ctx.state.modules=ctx.state.modules.filter(m=>{if(ids.has(m.id)){m.el.remove();return false;}return true;});
     ctx.state.selectedIds=new Set([...ctx.state.selectedIds].filter(id=>!ids.has(id)));ctx.state.selectedId=[...ctx.state.selectedIds].at(-1)||null;ctx.services.simulation.update();
+  }
+  // Dieselben Grenzen wie beim Öffnen. Sonst ließe sich ein gespeicherter Aufbau nicht mehr laden.
+  function roomFor(modules,wires=0){
+    const full=ctx.state.modules.length+modules>MAX_MODULES?MAX_MODULES+' Bauteile':ctx.state.wires.length+wires>MAX_WIRES?MAX_WIRES+' Leitungen':'';
+    if(full)ctx.services.editor.say('Mehr als '+full+' passen nicht in einen Aufbau. Teile ihn auf mehrere Projekte auf.');
+    return !full;
+  }
+  // Der nächste freie Platz neben der Bildmitte. Rahmen und Dosen umschließen andere Bauteile und weichen nur ihresgleichen aus.
+  const encloses=m=>m.type==='junction'||m.type==='note'&&m.noteStyle==='frame';
+  function placeFree(m){
+    const own=ctx.state.modules.filter(x=>x===m||x.parent===m.id),step=40;
+    const box=x=>({x:x.x,y:x.y,w:x.el.offsetWidth,h:x.el.offsetHeight}),parts=own.map(box);
+    const left=Math.min(...parts.map(p=>p.x)),top=Math.min(...parts.map(p=>p.y));
+    const width=Math.max(...parts.map(p=>p.x+p.w))-left,height=Math.max(...parts.map(p=>p.y+p.h))-top;
+    const others=ctx.state.modules.filter(x=>!own.includes(x)&&encloses(x)===encloses(m)).map(box);
+    const free=(x,y,gap)=>encloses(m)?others.every(o=>Math.abs(o.x-x)>=step||Math.abs(o.y-y)>=step)
+      :parts.every(p=>others.every(o=>{const px=p.x-left+x,py=p.y-top+y;return px>=o.x+o.w+gap||px+p.w+gap<=o.x||py>=o.y+o.h+gap||py+p.h+gap<=o.y;}));
+    const maxX=ctx.config.BOARD_W-24-width,maxY=ctx.config.BOARD_H-36-height;
+    const startX=Math.round(Math.max(24,Math.min(maxX,left))),startY=Math.round(Math.max(61,Math.min(maxY,top)));
+    let best=null,least=Infinity;
+    // Zuerst mit Abstand für die Leitungen, auf voller Platte auch enger.
+    for(const gap of [70,20])if(!best)for(let x=startX-Math.floor((startX-24)/step)*step;x<=maxX;x+=step)for(let y=startY-Math.floor((startY-61)/step)*step;y<=maxY;y+=step){
+      const away=Math.hypot(x-startX,y-startY);
+      if(away<least&&free(x,y,gap)){best=[x,y];least=away;}
+    }
+    if(!best)return;
+    own.forEach((x,i)=>{x.x=best[0]+parts[i].x-left;x.y=best[1]+parts[i].y-top;ctx.services.editor.position(x);});
+    const {camera,scale}=ctx.state,{clientWidth,clientHeight}=ctx.dom.viewport;
+    const seen=best[0]*scale+camera.x>=0&&best[1]*scale+camera.y>=0&&(best[0]+width)*scale+camera.x<=clientWidth&&(best[1]+height)*scale+camera.y<=clientHeight;
+    if(!seen)ctx.services.editor.reveal(m);
   }
   function createAux(parent){
     if(ctx.state.modules.some(m=>m.type==='auxiliary'&&m.parent===parent.id))return null;
@@ -1366,12 +1406,12 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       fields.innerHTML='';apply.hidden=true;
     }else if(m.type==='psu'){
       note.textContent='Klemmen bleiben +24 / 0 V. CircuitJS nimmt den eingestellten Wert. Spule und Motor müssen zur Spannung passen.';
-      fields.innerHTML='<label>Spannung (V)<input id="devVolt" type="number" min="1" max="400" step="0.1" value="'+m.voltage+'"></label><div class="presets"><button type="button" class="ui-btn" data-v="12">12 V</button><button type="button" class="ui-btn" data-v="24">24 V</button><button type="button" class="ui-btn" data-v="48">48 V</button></div>';
+      fields.innerHTML='<label>Spannung (V)<input id="devVolt" type="number" min="1" max="'+MAX_VOLTAGE+'" step="0.1" value="'+m.voltage+'"></label><div class="presets"><button type="button" class="ui-btn" data-v="12">12 V</button><button type="button" class="ui-btn" data-v="24">24 V</button><button type="button" class="ui-btn" data-v="48">48 V</button></div>';
       fields.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{ctx.dom.$('#devVolt').value=b.dataset.v;});
       apply.hidden=false;
     }else if(m.type==='mains'){
       note.textContent='Außenleiterspannung U_LL. Bei 400 V 3~ ist U_LN = 230 V gegen N. N und PE sind an der Einspeisung intern verbunden (TN). Frequenz 50 Hz.';
-      fields.innerHTML='<label>U_LL (V)<input id="devVolt" type="number" min="1" max="690" step="1" value="'+m.voltage+'"></label><div class="presets"><button type="button" class="ui-btn" data-v="400">400 V</button><button type="button" class="ui-btn" data-v="230">230 V</button></div>';
+      fields.innerHTML='<label>U_LL (V)<input id="devVolt" type="number" min="1" max="'+MAX_VOLTAGE+'" step="1" value="'+m.voltage+'"></label><div class="presets"><button type="button" class="ui-btn" data-v="400">400 V</button><button type="button" class="ui-btn" data-v="230">230 V</button></div>';
       fields.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{ctx.dom.$('#devVolt').value=b.dataset.v;});
       apply.hidden=false;
     }else if(m.type==='staircase'){
@@ -1381,16 +1421,16 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       mode.value=String(m.timerMode);syncDelay();mode.addEventListener('change',syncDelay);
     }else if(m.type==='timer'){
       note.textContent='A1/A2 ist die Spule. 15 ist der gemeinsame Anschluss des Wechslers, 16 der Öffner, 18 der Schließer. Beide Kontakte sind potenzialfrei und folgen der Zeitfunktion. Blinkbetrieb beginnt mit EIN. Zeiten in Sekunden, Pause friert den Ablauf ein. Eine geänderte Funktion oder Zeit startet den Ablauf neu.';
-      fields.innerHTML='<label>Funktion<select id="devTimerMode">'+ctx.config.timerModes.map((text,i)=>'<option value="'+i+'">'+text+'</option>').join('')+'</select></label><label><span id="timerFirstLabel">'+(m.timerMode===3?'EIN-Zeit (s)':m.timerMode===1?'Ausschaltverzögerung (s)':'Einschaltverzögerung (s)')+'</span><input id="devDelayOn" type="number" min="0.01" max="3600" step="0.1" value="'+m.delayOn+'"></label><label id="timerSecondField" '+(m.timerMode<2?'hidden':'')+'><span id="timerSecondLabel">'+(m.timerMode===3?'AUS-Zeit (s)':'Rückfallverzögerung (s)')+'</span><input id="devDelayOff" type="number" min="0.01" max="3600" step="0.1" value="'+m.delayOff+'"></label><label>Spulenspannung (V)<input id="devNomV" type="number" min="1" value="'+m.nomV+'"></label><label>Spulenleistung (W)<input id="devNomP" type="number" min="0.1" step="0.1" value="'+m.nomP+'"></label>';
+      fields.innerHTML='<label>Funktion<select id="devTimerMode">'+ctx.config.timerModes.map((text,i)=>'<option value="'+i+'">'+text+'</option>').join('')+'</select></label><label><span id="timerFirstLabel">'+(m.timerMode===3?'EIN-Zeit (s)':m.timerMode===1?'Ausschaltverzögerung (s)':'Einschaltverzögerung (s)')+'</span><input id="devDelayOn" type="number" min="0.01" max="3600" step="0.1" value="'+m.delayOn+'"></label><label id="timerSecondField" '+(m.timerMode<2?'hidden':'')+'><span id="timerSecondLabel">'+(m.timerMode===3?'AUS-Zeit (s)':'Rückfallverzögerung (s)')+'</span><input id="devDelayOff" type="number" min="0.01" max="3600" step="0.1" value="'+m.delayOff+'"></label><label>Spulenspannung (V)<input id="devNomV" type="number" min="1" max="'+MAX_VOLTAGE+'" value="'+m.nomV+'"></label><label>Spulenleistung (W)<input id="devNomP" type="number" min="0.1" max="'+MAX_NOMINAL_POWER+'" step="0.1" value="'+m.nomP+'"></label>';
       ctx.dom.$('#devTimerMode').value=m.timerMode;
       ctx.dom.$('#devTimerMode').addEventListener('change',()=>{const mode=Number(ctx.dom.$('#devTimerMode').value);ctx.dom.$('#timerFirstLabel').textContent=mode===3?'EIN-Zeit (s)':mode===1?'Ausschaltverzögerung (s)':'Einschaltverzögerung (s)';ctx.dom.$('#timerSecondField').hidden=mode<2;ctx.dom.$('#timerSecondLabel').textContent=mode===3?'AUS-Zeit (s)':'Rückfallverzögerung (s)';});
     }else if(m.type==='relay'){
       note.textContent='Eigenständige Spule A1/A2. Immer vier Hilfskontakte. Jeder ist Schließer NO oder Öffner NC, Nummer 1–9 nur einmal (1 NO = 13–14, 2 NC = 21–22).';
-      fields.innerHTML='<label>Spulenspannung (V)<input id="devNomV" type="number" min="1" value="'+m.nomV+'"></label><label>Spulenleistung (VA)<input id="devNomP" type="number" min="0.1" step="0.1" value="'+m.nomP+'"></label><div class="relay-settings">'+Array.from({length:4},(_,i)=>{const c=m.relayContacts[i];return '<div class="relay-setting"><label>Kontakt '+(i+1)+'<select data-relay-kind><option value="NO">Schließer NO</option><option value="NC">Öffner NC</option></select></label><label>Nummer<input data-relay-number type="number" min="1" max="9" value="'+c.number+'"></label></div>';}).join('')+'</div>';
+      fields.innerHTML='<label>Spulenspannung (V)<input id="devNomV" type="number" min="1" max="'+MAX_VOLTAGE+'" value="'+m.nomV+'"></label><label>Spulenleistung (VA)<input id="devNomP" type="number" min="0.1" max="'+MAX_NOMINAL_POWER+'" step="0.1" value="'+m.nomP+'"></label><div class="relay-settings">'+Array.from({length:4},(_,i)=>{const c=m.relayContacts[i];return '<div class="relay-setting"><label>Kontakt '+(i+1)+'<select data-relay-kind><option value="NO">Schließer NO</option><option value="NC">Öffner NC</option></select></label><label>Nummer<input data-relay-number type="number" min="1" max="9" value="'+c.number+'"></label></div>';}).join('')+'</div>';
       fields.querySelectorAll('[data-relay-kind]').forEach((el,i)=>el.value=m.relayContacts[i].kind);apply.hidden=false;
     }else if(m.type==='contactor'){
       note.textContent='Kennzeichnung Q oder K. Hilfskontakte folgen automatisch. Spulennennwerte; Leistungskontakte bleiben unverändert.';
-      fields.innerHTML='<label>Spulenspannung (V)<input id="devNomV" type="number" min="1" max="400" step="0.1" value="'+m.nomV+'"></label><label>Spulenleistung (VA)<input id="devNomP" type="number" min="0.1" max="200" step="0.1" value="'+m.nomP+'"></label>';
+      fields.innerHTML='<label>Spulenspannung (V)<input id="devNomV" type="number" min="1" max="'+MAX_VOLTAGE+'" step="0.1" value="'+m.nomV+'"></label><label>Spulenleistung (VA)<input id="devNomP" type="number" min="0.1" max="'+MAX_NOMINAL_POWER+'" step="0.1" value="'+m.nomP+'"></label>';
       apply.hidden=false;
     }else if(m.type==='acmotor'){
       note.textContent='Stern und Dreieck sind im Motor fertig verschaltet. Bei 6 Klemmen brückst du U2, V2 und W2 selbst. Die Leitungen an U1, V1, W1 und PE bleiben beim Wechsel erhalten.';
@@ -1400,7 +1440,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       apply.hidden=false;
     }else if(m.type==='motor'||ctx.services.editor.isLight(m)){
       note.textContent=ctx.services.editor.isLight(m)?'Nenndaten der Leuchte. Sie leuchtet bei geschlossenem Stromkreis; die Versorgung berechnet CircuitJS.':'Nenndaten des Gleichstrommotors.';
-      fields.innerHTML='<label>Nennspannung (V)<input id="devNomV" type="number" min="1" max="400" step="0.1" value="'+m.nomV+'"></label><label>Nennleistung (W)<input id="devNomP" type="number" min="1" max="2000" step="1" value="'+m.nomP+'"></label>';
+      fields.innerHTML='<label>Nennspannung (V)<input id="devNomV" type="number" min="1" max="'+MAX_VOLTAGE+'" step="0.1" value="'+m.nomV+'"></label><label>Nennleistung (W)<input id="devNomP" type="number" min="1" max="'+MAX_NOMINAL_POWER+'" step="1" value="'+m.nomP+'"></label>';
       if(m.type==='pilot')fields.innerHTML+=ctx.services.editor.colorField('signalColor','Leuchtfarbe',ctx.config.signalColors,m.signalColor);
       apply.hidden=false;
     }else if(ctx.services.editor.isCombinedTaster(m)){
@@ -1487,32 +1527,41 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     fields.querySelectorAll('input,select,textarea').forEach(el=>{
       if(el.hasAttribute('data-terminal-color'))return;
       el.addEventListener('input',()=>ctx.services.editor.queueLive(false));
-      el.addEventListener('change',()=>ctx.services.editor.queueLive(true));
+      let valid=el.value;
+      el.addEventListener('change',()=>{valid=settleField(el,valid);});
     });
     fields.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const input=ctx.dom.$('#devVolt');if(input)input.value=b.dataset.v;ctx.services.editor.queueLive(true);});
     fields.querySelectorAll('[data-poles]').forEach(b=>b.onclick=()=>{const input=ctx.dom.$('#devPoles');if(input)input.value=b.dataset.poles;ctx.services.editor.queueLive(true);});
+  }
+  // Eine ungültige Zahl weicht nach der Meldung dem letzten gültigen Wert. Nummern, die erst zusammen stimmen, bleiben stehen.
+  function settleField(el,valid){
+    clearTimeout(ctx.state.liveTimer);
+    if(ctx.services.editor.commitLive(true)!==false)return el.value;
+    if(el.type!=='number'||el.closest('.relay-setting'))return valid;
+    const typed=el.value;el.value=valid;
+    if(ctx.services.editor.commitLive(false)!==false)return valid;
+    el.value=typed;return valid;
   }
   function queueLive(now){
     clearTimeout(ctx.state.liveTimer);
     if(now){ctx.services.editor.commitLive(true);return;}
     ctx.state.liveTimer=setTimeout(()=>ctx.services.editor.commitLive(false),280);
   }
-  function commitLive(announce){ctx.services.editor.applySettings({live:true,announce});}
+  function commitLive(announce){return ctx.services.editor.applySettings({live:true,announce});}
   function applySettings(opts){
     const live=!!(opts&&opts.live);
     const announce=!opts||opts.announce!==false;
     const m=ctx.state.editTarget;if(!m)return;
-    const fail=msg=>{if(announce)ctx.services.editor.say(msg);};
+    const fail=msg=>{if(announce)ctx.services.editor.say(msg);return false;};
     const tag=ctx.services.editor.readTag(m);
-    if(tag&&!tag.ok){fail(tag.error);return;}
+    if(tag&&!tag.ok)return fail(tag.error);
     const extra={locked:!!ctx.dom.$('#devPositionLocked')?.checked};
     if(m.type==='acmotor'&&ctx.dom.$('#devMotorConnection')){
       const mode=ctx.dom.$('#devMotorConnection').value;
       if(mode!==(m.motorConnection||'external')){
         const ends=new Set(['U2','V2','W2'].map(pin=>m.id+'.'+pin));
         if(mode!=='external'&&ctx.state.wires.some(w=>ends.has(w.a)||ends.has(w.b))){
-          fail('Zuerst die Leitungen an U2, V2 und W2 abziehen.');
-          return;
+          return fail('Zuerst die Leitungen an U2, V2 und W2 abziehen.');
         }
         extra.motorConnection=mode;
         extra.nominalDelta=mode==='delta';
@@ -1520,25 +1569,25 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     }
     if(m.type==='resistor'){
       extra.resistance=Number(ctx.dom.$('#devResistance').value);
-      if(!Number.isFinite(extra.resistance)||extra.resistance<.1||extra.resistance>1000000000){fail('Widerstand zwischen 0,1 und 1.000.000.000 Ω eingeben.');return;}
+      if(!Number.isFinite(extra.resistance)||extra.resistance<.1||extra.resistance>1000000000)return fail('Widerstand zwischen 0,1 und 1.000.000.000 Ω eingeben.');
     }
     if(m.type==='potentiometer'){
       extra.resistance=Number(ctx.dom.$('#devResistance').value);extra.potPosition=Number(ctx.dom.$('#devPotPosition').value)/100;
-      if(!Number.isFinite(extra.resistance)||extra.resistance<100||extra.resistance>1000000||!Number.isFinite(extra.potPosition)||extra.potPosition<0||extra.potPosition>1){fail('Widerstand 100–1.000.000 Ω und Schleifer 0–100 % eingeben.');return;}
+      if(!Number.isFinite(extra.resistance)||extra.resistance<100||extra.resistance>1000000||!Number.isFinite(extra.potPosition)||extra.potPosition<0||extra.potPosition>1)return fail('Widerstand 100–1.000.000 Ω und Schleifer 0–100 % eingeben.');
     }
     if(m.type==='motion'){
       extra.nomV=Number(ctx.dom.$('#devMotionVoltage').value);extra.motionDelay=Number(ctx.dom.$('#devMotionDelay').value);
-      if(![24,230].includes(extra.nomV)||!Number.isFinite(extra.motionDelay)||extra.motionDelay<1||extra.motionDelay>600){fail('Nachlaufzeit zwischen 1 und 600 Sekunden eingeben.');return;}
+      if(![24,230].includes(extra.nomV)||!Number.isFinite(extra.motionDelay)||extra.motionDelay<1||extra.motionDelay>600)return fail('Nachlaufzeit zwischen 1 und 600 Sekunden eingeben.');
     }
     if(m.type==='note'){
       Object.assign(extra,{noteText:ctx.dom.$('#devNoteText').value,noteStyle:ctx.dom.$('#devNoteStyle').value,noteTone:ctx.dom.$('#devNoteTone').value,noteTitleTone:ctx.dom.$('#devNoteTitleTone').value,noteSize:Number(ctx.dom.$('#devNoteSize').value),noteWidth:Number(ctx.dom.$('#devNoteWidth').value),noteHeight:Number(ctx.dom.$('#devNoteHeight').value)});
-      if(!Number.isFinite(extra.noteSize)||extra.noteSize<12||extra.noteSize>32||!Number.isFinite(extra.noteWidth)||extra.noteWidth<120||extra.noteWidth>3000||extra.noteStyle!=='card'&&(!Number.isFinite(extra.noteHeight)||extra.noteHeight<48||extra.noteHeight>1600)){fail('Schriftgröße 12–32, Breite 120–3000 und Höhe 48–1600 eingeben.');return;}
+      if(!Number.isFinite(extra.noteSize)||extra.noteSize<12||extra.noteSize>32||!Number.isFinite(extra.noteWidth)||extra.noteWidth<120||extra.noteWidth>3000||extra.noteStyle!=='card'&&(!Number.isFinite(extra.noteHeight)||extra.noteHeight<48||extra.noteHeight>1600))return fail('Schriftgröße 12–32, Breite 120–3000 und Höhe 48–1600 eingeben.');
     }
     if(m.type==='junction'){
       extra.boxWidth=Number(ctx.dom.$('#devBoxWidth').value);extra.boxHeight=Number(ctx.dom.$('#devBoxHeight').value);
-      if(!Number.isFinite(extra.boxWidth)||extra.boxWidth<240||extra.boxWidth>1600||!Number.isFinite(extra.boxHeight)||extra.boxHeight<180||extra.boxHeight>1600){fail('Breite 240–1600 und Höhe 180–1600 eingeben.');return;}
+      if(!Number.isFinite(extra.boxWidth)||extra.boxWidth<240||extra.boxWidth>1600||!Number.isFinite(extra.boxHeight)||extra.boxHeight<180||extra.boxHeight>1600)return fail('Breite 240–1600 und Höhe 180–1600 eingeben.');
     }
-    if(m.type==='connector'){extra.showBanner=!!ctx.dom.$('#devShowBanner')?.checked;extra.ports=Number(ctx.dom.$('#devPorts').value);if(![2,3,5].includes(extra.ports)){fail('2, 3 oder 5 Leiteranschlüsse wählen.');return;}}
+    if(m.type==='connector'){extra.showBanner=!!ctx.dom.$('#devShowBanner')?.checked;extra.ports=Number(ctx.dom.$('#devPorts').value);if(![2,3,5].includes(extra.ports))return fail('2, 3 oder 5 Leiteranschlüsse wählen.');}
     if(m.type==='rail'&&m.railPotential){
       const value=ctx.dom.$('#devRailPotential').value;
       if(railTypes.some(([id])=>id===value))extra.railPotential=value;
@@ -1547,30 +1596,30 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     let timerSettings=null;
     if(m.type==='timer'){
       timerSettings={timerMode:Number(ctx.dom.$('#devTimerMode').value),delayOn:Number(ctx.dom.$('#devDelayOn').value),delayOff:Number(ctx.dom.$('#devDelayOff').value)};
-      if(![0,1,2,3].includes(timerSettings.timerMode)||[timerSettings.delayOn,timerSettings.delayOff].some(t=>!Number.isFinite(t)||t<.01||t>3600)){fail('Zeiten zwischen 0,01 und 3600 Sekunden eingeben.');return;}
+      if(![0,1,2,3].includes(timerSettings.timerMode)||[timerSettings.delayOn,timerSettings.delayOff].some(t=>!Number.isFinite(t)||t<.01||t>3600))return fail('Zeiten zwischen 0,01 und 3600 Sekunden eingeben.');
     }
     if(m.type==='staircase'){
       timerSettings={timerMode:Number(ctx.dom.$('#devTimerMode').value),delayOn:Number(ctx.dom.$('#devDelayOn').value)};
-      if(!(timerSettings.delayOn>=.1&&timerSettings.delayOn<=3600)){fail('Nachlaufzeit zwischen 0,1 und 3600 Sekunden eingeben.');return;}
+      if(!(timerSettings.delayOn>=.1&&timerSettings.delayOn<=3600))return fail('Nachlaufzeit zwischen 0,1 und 3600 Sekunden eingeben.');
     }
     const timerSame=!timerSettings||Object.keys(timerSettings).every(key=>m[key]===timerSettings[key]);
     let protectionSettings=null;
     if(ctx.services.editor.isProtection(m)){
       const ratedCurrent=Number(ctx.dom.$('#devCurrent').value);
-      if(!Number.isFinite(ratedCurrent)||ratedCurrent<.1||ratedCurrent>100||(m.type==='breaker'&&!ctx.config.breakerRatings.includes(ratedCurrent))){fail('Gültigen Nennstrom wählen (0,1–100 A beim Motorschutz).');return;}
+      if(!Number.isFinite(ratedCurrent)||ratedCurrent<.1||ratedCurrent>100||(m.type==='breaker'&&!ctx.config.breakerRatings.includes(ratedCurrent)))return fail('Gültigen Nennstrom wählen (0,1–100 A beim Motorschutz).');
       protectionSettings={ratedCurrent};
       if(m.type==='breaker')Object.assign(protectionSettings,{poles:Number(ctx.dom.$('#devProtectionPoles').value),characteristic:ctx.dom.$('#devCurve').value,breakingCapacity:Number(ctx.dom.$('#devCapacity').value)});
     }
     let nextContacts=null;
     if(m.type==='relay'){
       nextContacts=[...ctx.dom.$('#devFields').querySelectorAll('.relay-setting')].map((row,slot)=>({kind:row.querySelector('select').value,number:Number(row.querySelector('input').value),slot}));
-      if(nextContacts.length!==4||nextContacts.some(c=>(c.kind!=='NO'&&c.kind!=='NC')||!Number.isInteger(c.number)||c.number<1||c.number>9)||new Set(nextContacts.map(c=>c.number)).size!==4){fail('Vier Kontakte, jeder Schließer oder Öffner, eindeutige Nummern von 1 bis 9.');return;}
+      if(nextContacts.length!==4||nextContacts.some(c=>(c.kind!=='NO'&&c.kind!=='NC')||!Number.isInteger(c.number)||c.number<1||c.number>9)||new Set(nextContacts.map(c=>c.number)).size!==4)return fail('Vier Kontakte, jeder Schließer oder Öffner, eindeutige Nummern von 1 bis 9.');
     }
     let poles=null,span=null,screws=null;
     if(m.type==='terminal'){
       poles=Number(ctx.dom.$('#devPoles').value);
       span=Number(ctx.dom.$('#devSpan').value);
-      if(!Number.isInteger(poles)||poles<2||poles>12){fail('Anzahl 2 bis 12.');return;}
+      if(!Number.isInteger(poles)||poles<2||poles>12)return fail('Anzahl 2 bis 12.');
       if(span!==2&&span!==4)span=1;
       ctx.services.editor.markPolePreset();
     }
@@ -1578,19 +1627,20 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     let voltage=null;
     if((m.type==='psu'||m.type==='mains')&&ctx.dom.$('#devVolt')){
       voltage=Number(ctx.dom.$('#devVolt').value);
-      if(!Number.isFinite(voltage)||voltage<1){fail('Spannung muss mindestens 1 V sein.');return;}
+      if(!(voltage>=1&&voltage<=MAX_VOLTAGE))return fail('Spannung zwischen 1 und '+MAX_VOLTAGE+' V eingeben.');
     }
     let kw=null,eta=null;
     if(m.type==='acmotor'&&ctx.dom.$('#devKw')&&ctx.dom.$('#devEta')){
       kw=Number(ctx.dom.$('#devKw').value);const pct=Number(ctx.dom.$('#devEta').value);
-      if(!Number.isFinite(kw)||kw<0.12||kw>15){fail('Leistung 0,12 bis 15 kW.');return;}
-      if(!Number.isFinite(pct)||pct<50||pct>98){fail('Wirkungsgrad 50 bis 98 %.');return;}
+      if(!Number.isFinite(kw)||kw<0.12||kw>15)return fail('Leistung 0,12 bis 15 kW.');
+      if(!Number.isFinite(pct)||pct<50||pct>98)return fail('Wirkungsgrad 50 bis 98 %.');
       eta=pct/100;
     }
     let nv=null,np=null;
     if(ctx.dom.$('#devNomV')&&ctx.dom.$('#devNomP')&&(m.type==='timer'||m.type==='relay'||m.type==='contactor'||m.type==='motor'||m.type==='lineardrive'||ctx.services.editor.isLight(m))){
       nv=Number(ctx.dom.$('#devNomV').value);np=Number(ctx.dom.$('#devNomP').value);
-      if(!Number.isFinite(nv)||nv<1||!Number.isFinite(np)||np<=0){fail('Nennwerte prüfen.');return;}
+      if(!(nv>=1&&nv<=MAX_VOLTAGE))return fail('Nennspannung zwischen 1 und '+MAX_VOLTAGE+' V eingeben.');
+      if(!(np>0&&np<=MAX_NOMINAL_POWER))return fail('Leistung größer als 0 und höchstens '+MAX_NOMINAL_POWER.toLocaleString('de-DE')+' eingeben.');
     }
     const description=ctx.dom.$('#devDescription')?ctx.dom.$('#devDescription').value.trim():(m.description||'');
     const subtitle=ctx.dom.$('#devSubtitle')?ctx.dom.$('#devSubtitle').value.trim():ctx.services.editor.moduleSubtitle(m);
@@ -1601,8 +1651,10 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const protectionSame=!protectionSettings||(m.ratedCurrent===protectionSettings.ratedCurrent&&(m.type!=='breaker'||(m.poles===protectionSettings.poles&&m.characteristic===protectionSettings.characteristic&&m.breakingCapacity===protectionSettings.breakingCapacity)));
     if(extraSame&&(!tag||tag.id===m.id)&&description===(m.description||'')&&subtitleValue===m.subtitle&&titleLines===m.titleLines&&(!ctx.services.editor.isCombinedTaster(m)||latching===!!m.latching)&&timerSame&&contactsSame&&protectionSame&&(m.type!=='terminal'||(ctx.services.editor.terminalPoles(m)===poles&&ctx.services.editor.terminalSpan(m)===span))&&(m.type!=='rail'||ctx.services.editor.railScrews(m)===screws)&&(voltage===null||m.voltage===voltage)&&(kw===null||(m.ratedKw===kw&&m.eta===eta))&&(nv===null||(m.nomV===nv&&m.nomP===np)))return;
     const electricalChange=ctx.services.simulation.electricalModule(m)&&((tag&&tag.id!==m.id)||!timerSame||!contactsSame||!protectionSame||ctx.services.editor.isCombinedTaster(m)&&latching!==!!m.latching||m.type==='terminal'&&(ctx.services.editor.terminalPoles(m)!==poles||ctx.services.editor.terminalSpan(m)!==span)||m.type==='rail'&&ctx.services.editor.railScrews(m)!==screws||voltage!==null&&m.voltage!==voltage||kw!==null&&(m.ratedKw!==kw||m.eta!==eta)||nv!==null&&(m.nomV!==nv||m.nomP!==np)||Object.keys(extra).some(key=>key!=='locked'&&key!=='showBanner'&&key!=='potPosition'&&key!=='railPotential'&&extra[key]!==m[key]));
+    // Der Schleifer allein ist Bedienung und kein Schritt für Rückgängig.
+    const onlySlider=m.type==='potentiometer'&&Object.keys(extra).every(key=>key==='potPosition'||m[key]===extra[key])&&(!tag||tag.id===m.id)&&description===(m.description||'')&&subtitleValue===m.subtitle&&titleLines===m.titleLines;
     const commit=()=>{
-    ctx.services.projekt.remember();
+    if(!onlySlider)ctx.services.projekt.remember();
     ctx.services.editor.defaultNom(m);
     const terminalCountChanged=m.type==='terminal'&&ctx.services.editor.terminalPoles(m)!==poles;
     if(m.type==='terminal'&&(terminalCountChanged||ctx.services.editor.terminalSpan(m)!==span)){m.poles=poles;m.span=span;ctx.services.editor.dropLoose(m);ctx.state.lastImportedSig='';}
@@ -1710,7 +1762,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     ctx.state.wireTarget=target?target.dataset.key:null;
     ctx.services.editor.mark();
   }
-  function choose(key){if(ctx.services.editor.isMeasurementPoint(key)){ctx.services.editor.measurementPointHint();return;}ctx.state.wireTarget=null;if(!ctx.state.pending){ctx.state.pending=key;ctx.dom.$('#hint').textContent=key+' gewählt. Zweite Klemme anklicken.';}else if(ctx.state.pending===key){ctx.services.editor.cancel();return;}else{const created=ctx.services.editor.connect(ctx.state.pending,key);ctx.state.pending=null;ctx.dom.$('#hint').textContent=created?(ctx.services.simulation.liveMode()?'Verbindung erstellt. Angezoogene Schütze fallen ab.':'Verbindung erstellt · Weitere Klemmen verbinden.'):ctx.services.simulation.defaultHint();}ctx.services.editor.updateWirePrompt();ctx.services.editor.mark();ctx.services.editor.draw();}
+  function choose(key){if(ctx.services.editor.isMeasurementPoint(key)){ctx.services.editor.measurementPointHint();return;}ctx.state.wireTarget=null;if(!ctx.state.pending){ctx.state.pending=key;ctx.dom.$('#hint').textContent=key+' gewählt. Zweite Klemme anklicken.';}else if(ctx.state.pending===key){ctx.services.editor.cancel();return;}else{const created=ctx.services.editor.connect(ctx.state.pending,key);ctx.state.pending=null;ctx.dom.$('#hint').textContent=created?(ctx.services.simulation.liveMode()?'Verbindung erstellt. Angezogene Schütze fallen ab.':'Verbindung erstellt · Weitere Klemmen verbinden.'):ctx.services.simulation.defaultHint();}ctx.services.editor.updateWirePrompt();ctx.services.editor.mark();ctx.services.editor.draw();}
   function leadDock(cx,cy,meter){
     const el=meter&&meter.el;if(!el)return false;
     const r=el.getBoundingClientRect(),pad=28;
@@ -1777,6 +1829,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(ctx.services.editor.isMeasurementPoint(a)||ctx.services.editor.isMeasurementPoint(b)){ctx.services.editor.measurementPointHint();return false;}
     if(ctx.services.editor.internallyCommon(a,b)){const id=a.slice(0,a.indexOf('.'));const m=ctx.state.modules.find(x=>x.id===id);ctx.services.editor.say(m&&m.type==='mains'?'N und PE sind an der Einspeisung intern verbunden.':m&&m.type==='rail'?'Diese Schrauben liegen auf derselben Schiene.':m?.type==='connector'?'Alle Anschlüsse dieser Verbindungsklemme sind intern verbunden.':m?.type==='socket'?'Dieser Steckkontakt ist bereits mit seiner Anschlussklemme verbunden.':'Oben und unten sind an dieser Klemme schon verbunden.');return false;}
     if(ctx.services.editor.directlyConnected(a,b)){ctx.services.editor.say('Diese Klemmen sind bereits verbunden.');return false;}
+    if(!roomFor(0,1))return false;
     if(!ctx.services.simulation.requestElectricalEdit(()=>ctx.services.editor.connect(a,b)))return false;
     ctx.services.projekt.remember();ctx.state.wires.push({a,b,color: ctx.state.color});ctx.services.simulation.update();ctx.services.simulation.noteWiringReset();return true;
   }
@@ -2632,7 +2685,6 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     ctx.services.simulation.refreshLive();
   }
   function toggleInstallationSwitch(m){
-    ctx.services.projekt.remember();
     m.selection=m.selection===1?0:1;
     ctx.state.engine?.setSelector?.(m.id,m.selection);
     ctx.services.editor.paintInstallationSwitch(m);
@@ -2930,7 +2982,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
   function handleKeyDown(e) {
     if(e.isComposing||e.defaultPrevented)return;
     if(document.querySelector('dialog[open]'))return;
-    if(e.key==='Escape'){ctx.services.editor.closePalettes();ctx.services.editor.closeDevMenu();ctx.services.editor.cancel();if(!ctx.services.editor.textEditing(e)){ctx.services.editor.clearPick();endBoardTool();}return;}
+    if(e.key==='Escape'){ctx.services.editor.closePalettes();ctx.services.editor.closeDevMenu();revertDrag();ctx.services.editor.cancel();if(!ctx.services.editor.textEditing(e)){ctx.services.editor.clearPick();endBoardTool();}return;}
     if(ctx.services.editor.textEditing(e)||document.querySelector('dialog[open]'))return;
     const modifier=e.ctrlKey||e.metaKey,key=e.key.toLowerCase(),m=ctx.state.modules.find(x=>x.id===ctx.state.selectedId);
     if(modifier&&!e.altKey){
@@ -3186,6 +3238,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
     ctx.services.editor.closePalettes();
     const requested=b.dataset.add;
+    if(!roomFor(requested==='contactor'?2:1))return;
     if(!['note','label','frame','junction','voltmeter','ammeter'].includes(requested)&&!ctx.services.simulation.requestElectricalEdit(()=>b.onclick()))return;
     ctx.services.projekt.remember();const type=['switch','label','frame'].includes(requested)?(requested==='switch'?'start':'note'):requested,prefix=ctx.services.editor.defaultPrefix(requested==='switch'?requested:type);
     const m={id:ctx.services.editor.nextId(prefix),type,x:Math.max(24,Math.min(ctx.config.BOARD_W-510,(ctx.dom.viewport.clientWidth/2-ctx.state.camera.x)/ctx.state.scale-122)),y:Math.max(61,Math.min(ctx.config.BOARD_H-420,(ctx.dom.viewport.clientHeight/2-ctx.state.camera.y)/ctx.state.scale-170))};
@@ -3201,12 +3254,12 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(type==='motor'||type==='lineardrive'){m.nomV=24;m.nomP=50;}if(type==='acmotor'){m.ratedKw=1.5;m.eta=0.8;m.motorConnection='star';}
     if(type==='lineardrive'){m.x=Math.max(24,Math.min(ctx.config.BOARD_W-1224,m.x));m.slide=.5;}
     if(isCombinedTaster(m)){const tags=usedTags();const preferred=lampTag(m);m.pilotTag=tags.has(preferred)?nextId('P'):preferred;}
-    ctx.state.modules.push(m);ctx.services.editor.renderModule(m);if(type==='contactor')ctx.services.editor.createAux(m);ctx.services.editor.selectModule(m.id);ctx.services.simulation.update();
+    ctx.state.modules.push(m);ctx.services.editor.renderModule(m);if(type==='contactor')ctx.services.editor.createAux(m);placeFree(m);ctx.services.editor.selectModule(m.id);ctx.services.simulation.update();
     if(matchMedia('(max-width:1050px)').matches){ctx.dom.workspace.classList.add('hide-parts');ctx.services.editor.partsLabel();}
     if(type==='note')ctx.services.editor.openSettings(m);
     ctx.services.editor.say(m.id+(type==='contactor'?' mit gekoppelten Hilfskontakten':'')+' hinzugefügt.');
   });
-    ctx.dom.$('#addAux').onclick=()=>{const m=ctx.state.modules.find(m=>m.id===ctx.state.selectedId);const parent=m?.type==='contactor'?m:ctx.state.modules.find(x=>x.id===m?.parent);if(!parent||ctx.state.modules.some(x=>x.parent===parent.id))return;if(!ctx.services.simulation.requestElectricalEdit(()=>ctx.dom.$('#addAux').onclick()))return;ctx.services.projekt.remember();const aux=ctx.services.editor.createAux(parent);ctx.services.editor.selectModule(aux.id);ctx.services.simulation.update();};
+    ctx.dom.$('#addAux').onclick=()=>{const m=ctx.state.modules.find(m=>m.id===ctx.state.selectedId);const parent=m?.type==='contactor'?m:ctx.state.modules.find(x=>x.id===m?.parent);if(!parent||ctx.state.modules.some(x=>x.parent===parent.id)||!roomFor(1))return;if(!ctx.services.simulation.requestElectricalEdit(()=>ctx.dom.$('#addAux').onclick()))return;ctx.services.projekt.remember();const aux=ctx.services.editor.createAux(parent);ctx.services.editor.selectModule(aux.id);ctx.services.simulation.update();};
     ctx.services.editor.mountCableButtons(ctx.dom.$('#wireColors'),ctx.state.color,value=>{ctx.state.color=value;ctx.services.editor.syncCableButtons(ctx.dom.$('#wireColors'),value);});
     ctx.dom.$('#zoom').onchange=()=>{if(ctx.dom.$('#zoom').value!=='custom'){const value=Number(ctx.dom.$('#zoom').value);ctx.services.editor.cancel();ctx.services.editor.zoomAt(value);}};
     new ResizeObserver(()=>{if(!ctx.state.viewReady)ctx.services.editor.layoutView();else ctx.services.editor.applyView();}).observe(ctx.dom.viewport);
@@ -3222,7 +3275,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     ctx.dom.board.addEventListener('click',e=>{if(e.target===ctx.dom.board){ctx.services.editor.cancel();ctx.services.editor.clearPick();}});
     ctx.dom.$('#devCancel').hidden=true;
     ctx.dom.$('#devApply').hidden=true;
-    ctx.dom.$('#devMenu').addEventListener('keydown',e=>{if(e.key==='Enter'&&ctx.state.editTarget&&e.target.closest('#devFields')){e.preventDefault();ctx.services.editor.commitLive(true);}});
+    ctx.dom.$('#devMenu').addEventListener('keydown',e=>{if(e.key==='Enter'&&ctx.state.editTarget&&e.target.closest('#devFields')){e.preventDefault();e.target.dispatchEvent(new Event('change',{bubbles:true}));}});
     document.addEventListener('pointerdown',e=>{
     const menu=ctx.dom.$('#devMenu');
     if(!menu||menu.hidden)return;
@@ -3333,6 +3386,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     removeModule,
     removeSelection,
     createAux,
+    roomFor,
     partKind,
     partBlob,
     inspectorRows,

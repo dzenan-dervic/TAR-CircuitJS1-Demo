@@ -2,6 +2,9 @@
 export const MAX_BYTES = 5 * 1024 * 1024;
 export const MAX_MODULES = 300;
 export const MAX_WIRES = 600;
+// Diese Grenzen gelten auch für die Eingabefelder im Editor.
+export const MAX_VOLTAGE = 1000;
+export const MAX_NOMINAL_POWER = 100000;
 
 export class ProjectFileError extends Error {
   constructor(problems, hint) {
@@ -78,7 +81,7 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 
 // Die Grenzen fangen unsinnige Werte ab. Die genauen Bereiche der Eingabefelder setzt danach defaultNom.
 const fields = {
-  z: number(0, 1e9), voltage: number(0, 1000), nomV: number(0, 1000), nomP: number(0, 100000), resistance: number(0, 1e9),
+  z: number(0, 1e9), voltage: number(0, MAX_VOLTAGE), nomV: number(0, MAX_VOLTAGE), nomP: number(0, MAX_NOMINAL_POWER), resistance: number(0, 1e9),
   potPosition: number(0, 1), ratedCurrent: number(0, 1000), ratedKw: number(0, 1000), eta: number(0, 1), cosPhi: number(0, 1),
   delayOn: number(0, 3600), delayOff: number(0, 3600), motionDelay: number(0, 3600), slide: number(0, 1), selection: number(-1, 1),
   noteSize: number(1, 200), noteWidth: number(0, 10000), noteHeight: number(0, 10000), boxWidth: number(0, 10000), boxHeight: number(0, 10000),

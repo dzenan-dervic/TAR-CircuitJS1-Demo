@@ -4,7 +4,7 @@ import {changeoverWithBoxes, crossWithBoxes, wiringExamples} from './unterricht-
 
 import {referenceCircuits, circuitOf, hasInstallationPlan} from '../schuetz-katalog.js';
 import {boardControl, planName, referenceControls} from './originalplan-bedienung.js?v=wechsel-dosen';
-import {checkProject, MAX_BYTES, projectFileName, ProjectFileError, readProject} from './projektdatei.js';
+import {checkProject, MAX_BYTES, projectFileName, ProjectFileError, readProject} from './projektdatei.js?v=grenzen';
 
 
 // Bei diesen Beispielen zeigt die linke Seite den Live-Plan statt der Originalvorlage.
@@ -289,7 +289,7 @@ export function createProject(ctx) {
   function replaceBoard(next) {
     const before = data(), {history, future, startupBlank} = ctx.state;
     ctx.state.history = [...history];
-    ctx.services.projekt.remember();
+    ctx.services.projekt.remember(true);
     ctx.state.startupBlank = false;
     try {
       restore(next);
@@ -322,16 +322,27 @@ export function createProject(ctx) {
     }
   }
   function paintHistory(){ctx.dom.$('#undo').disabled=!ctx.state.history.length;ctx.dom.$('#redo').disabled=!ctx.state.future.length;}
-  function remember(){ctx.state.history.push(JSON.stringify(ctx.services.projekt.data()));if(ctx.state.history.length>60)ctx.state.history.shift();ctx.state.future=[];ctx.services.projekt.paintHistory();}
+  // Schaltstellungen gehören zur Bedienung. Rückgängig lässt sie stehen.
+  const OPERATION = ['protectionOn','protectionTripped','protectionReason','pendingProtection','protectionSent','selection','latched','slide','linealDir','potPosition'];
+  function keepOperation(d) {
+    for (const m of d.modules) {
+      const now = ctx.state.modules.find(x => x.id === m.id && x.type === m.type);
+      if (now) for (const key of OPERATION) if (now[key] === undefined) delete m[key]; else m[key] = now[key];
+    }
+  }
+  // whole: Der Schritt ersetzt den ganzen Aufbau, dann kommen auch die Schaltstellungen aus dem Verlauf.
+  function remember(whole){ctx.state.history.push(JSON.stringify({...ctx.services.projekt.data(),...(whole===true?{whole}:{})}));if(ctx.state.history.length>60)ctx.state.history.shift();ctx.state.future=[];ctx.services.projekt.paintHistory();}
   function stepHistory(from,to){
     if(!from.length)return;
     const next=JSON.parse(from.at(-1));
-    if(ctx.services.projekt.electricalKey(next)!==ctx.services.projekt.electricalKey(ctx.services.projekt.data())&&!ctx.services.simulation.requestElectricalEdit(()=>ctx.services.projekt.stepHistory(from,to)))return;
+    if((next.whole||ctx.services.projekt.electricalKey(next)!==ctx.services.projekt.electricalKey(ctx.services.projekt.data()))&&!ctx.services.simulation.requestElectricalEdit(()=>ctx.services.projekt.stepHistory(from,to)))return;
     const snap=JSON.parse(from.pop());
     if(circuitOf(snap.referenceExample)===circuitOf(referenceExample))snap.referenceExample=referenceExample;
-    to.push(JSON.stringify(ctx.services.projekt.data()));
+    const {whole} = snap;delete snap.whole;
+    if(!whole)keepOperation(snap);
+    to.push(JSON.stringify({...ctx.services.projekt.data(),whole}));
     if(to.length>60)to.shift();
-    if(ctx.services.projekt.electricalKey(snap)===ctx.services.projekt.electricalKey(ctx.services.projekt.data()))ctx.services.projekt.applyLayout(snap);
+    if(!whole&&ctx.services.projekt.electricalKey(snap)===ctx.services.projekt.electricalKey(ctx.services.projekt.data()))ctx.services.projekt.applyLayout(snap);
     else ctx.services.projekt.restore(snap,true);
     ctx.services.projekt.paintHistory();
   }
@@ -360,7 +371,7 @@ export function createProject(ctx) {
   }
   function pastePackage(pack,offset=40){
     if(pack)pack=ctx.services.projekt.migrateJunctions(pack);
-    const items=pack?.modules;if(!items?.length)return;
+    const items=pack?.modules;if(!items?.length||!ctx.services.editor.roomFor(items.length,pack.wires?.length))return;
     if(items.some(ctx.services.simulation.electricalModule)&&!ctx.services.simulation.requestElectricalEdit(()=>ctx.services.projekt.pastePackage(pack,offset)))return;
     ctx.services.projekt.remember();ctx.services.editor.cancel();
     const ids=new Map(),reserved=ctx.services.editor.usedTags();
@@ -405,13 +416,15 @@ export function createProject(ctx) {
     const hadEngine=ctx.state.engineOk;ctx.state.engineOk=false;
     ctx.services.simulation.update();
     ctx.state.engineOk=hadEngine;
-    if(ctx.state.engineOk){clearTimeout(ctx.state.syncTimer);ctx.services.simulation.syncEngine(true);}
+    if(ctx.state.engineOk||ctx.state.engineImportError){clearTimeout(ctx.state.syncTimer);ctx.services.simulation.syncEngine(true);}
     if(d.view&&Number.isFinite(d.view.scale)&&Number.isFinite(d.view.x)&&Number.isFinite(d.view.y)){ctx.state.scale=Math.max(.15,Math.min(2.5,d.view.scale));ctx.state.camera={x:d.view.x,y:d.view.y};ctx.services.editor.applyView();ctx.state.viewReady=true;}
     else ctx.services.editor.layoutView();
   }
   function electricalKey(d){
     const mods=(d.modules||[]).filter(ctx.services.simulation.electricalModule).map(m=>{
       const rest=Object.assign({},m);
+      for(const key of OPERATION)delete rest[key];
+      if(ctx.services.editor.isCombinedTaster(m))rest.latching=!!m.latching;
       delete rest.x;delete rest.y;delete rest.z;delete rest.el;delete rest.pressed;delete rest.description;delete rest.subtitle;delete rest.labelColor;delete rest.buttonColor;delete rest.signalColor;delete rest.titleLines;delete rest.locked;delete rest.showBanner;delete rest.noteText;delete rest.noteStyle;delete rest.noteTone;delete rest.noteTitleTone;delete rest.noteSize;delete rest.noteWidth;delete rest.noteHeight;
       if(m.type==='rail'&&m.railPotential)rest.railPotential=true;
       return JSON.stringify(rest,Object.keys(rest).sort());
