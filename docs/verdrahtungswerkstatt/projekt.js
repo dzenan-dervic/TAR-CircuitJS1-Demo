@@ -479,11 +479,11 @@ export function createProject(ctx) {
       {id:'S0',type:'stop',x:280,y:110,description:'Halt'},
       {id:'S1',type:'start',x:500,y:110,description:'Rechtslauf'},
       {id:'S2',type:'start',x:720,y:110,description:'Linkslauf'},
-      {id:'Q1',type:'contactor',x:48,y:420,nomV:24,nomP:4,description:'Rechtslauf'},
-      {id:'Q1H',type:'auxiliary',parent:'Q1',x:312,y:500,description:'Selbsthaltung 53-54, Öffner 61-62 sperrt links'},
-      {id:'Q2',type:'contactor',x:560,y:420,nomV:24,nomP:4,description:'Linkslauf'},
-      {id:'Q2H',type:'auxiliary',parent:'Q2',x:824,y:500,description:'Selbsthaltung 53-54, Öffner 61-62 sperrt rechts'},
-      {id:'M1',type:'motor',x:1100,y:470,nomV:24,nomP:50,description:'Polwender über Q1 und Q2'}
+      {id:'Q1',type:'contactor',x:48,y:540,nomV:24,nomP:4,description:'Rechtslauf'},
+      {id:'Q1H',type:'auxiliary',parent:'Q1',x:312,y:610,description:'Selbsthaltung 53-54, Öffner 61-62 sperrt links'},
+      {id:'Q2',type:'contactor',x:560,y:540,nomV:24,nomP:4,description:'Linkslauf'},
+      {id:'Q2H',type:'auxiliary',parent:'Q2',x:824,y:610,description:'Selbsthaltung 53-54, Öffner 61-62 sperrt rechts'},
+      {id:'M1',type:'motor',x:1100,y:590,nomV:24,nomP:50,description:'Polwender über Q1 und Q2'}
     ];
     const pairs=[
       ['G1.+24','S0.21','#bb4234'],
