@@ -1,4 +1,4 @@
-import {schuetzExamples} from './verdrahtungswerkstatt/schuetztechnik.js?v=20261125schuetzexport1';
+import {schuetzExamples} from './verdrahtungswerkstatt/schuetztechnik.js?v=lernbuch';
 import {referenceCircuits, wiringWorkshopUrl} from './schuetz-katalog.js';
 
 function link(text, href, className) {

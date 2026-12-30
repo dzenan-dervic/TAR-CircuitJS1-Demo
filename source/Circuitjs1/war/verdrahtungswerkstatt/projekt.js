@@ -1,6 +1,6 @@
 // Projekte, Wiederherstellung und Undo verwenden dasselbe gespeicherte Datenformat.
-import {schuetzExamples} from './schuetztechnik.js?v=schuetz-10-steuerung';
-import {changeoverWithBoxes, crossWithBoxes, wiringExamples} from './unterricht-aufbauten.js?v=wechsel-dosen';
+import {schuetzExamples} from './schuetztechnik.js?v=lernbuch';
+import {changeoverWithBoxes, crossWithBoxes, wiringExamples} from './unterricht-aufbauten.js?v=lernbuch';
 
 import {referenceCircuits, circuitOf, hasInstallationPlan} from '../schuetz-katalog.js';
 import {boardControl, planName, referenceControls} from './originalplan-bedienung.js?v=wechsel-dosen';

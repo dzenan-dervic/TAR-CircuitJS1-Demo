@@ -111,7 +111,20 @@ class EGTStyle {
     static void drawPinLabelBeside(Graphics g, CircuitElm elm,
 				   int postX, int postY, String text,
 				   Color color) {
-	drawPinLabelBeside(g, elm, postX, postY, text, color, true);
+	drawPinLabelBeside(g, elm, postX, postY + towardBody(elm, postX, postY),
+			   text, color, true);
+    }
+
+    /** Eine waagerechte Leitung am Anschluss liegt sonst auf der Nummer. */
+    static int towardBody(CircuitElm elm, int postX, int postY) {
+	if (elm == null)
+	    return 0;
+	for (int i = 0; i < elm.getPostCount(); i++) {
+	    Point p = elm.getPost(i);
+	    if (p != null && p.x == postX && p.y == postY)
+		return Integer.signum(elm.y + elm.y2 - 2 * postY) * 8;
+	}
+	return 0;
     }
 
     /** Klemmentext neben der Zuleitung, Richtung Motormitte, nicht auf der Ader. */
@@ -999,18 +1012,17 @@ class EGTStyle {
 	g.setLineWidth(2.5);
 	g.context.setLineCap("butt");
 	g.drawRect(x, y, w, h);
-	g.drawLine(x + u, y, x + u, y + h);
 	if (combined) {
-	    int mid = y + h / 2;
-	    int pad = Math.max(2, (int) Math.round(u * 0.18));
-	    g.fillRect(x + 2, mid, Math.max(1, u - 4),
-		       Math.max(1, y + h - mid - 2));
-	    g.drawLine(x + pad, y + pad, x + u - pad, mid - pad);
-	    g.drawLine(x + u - pad, y + pad, x + pad, mid - pad);
+	    // Zwei Felder nach Blatt 6.12: Kreuz für Ansprech-, Vollfeld für Rückfallverzögerung.
+	    int field = Math.max(6, (int) Math.round(u * 0.75));
+	    g.drawLine(x, y, x + field, y + h);
+	    g.drawLine(x + field, y, x, y + h);
+	    g.drawLine(x + field, y, x + field, y + h);
+	    g.fillRect(x + field, y, field, h);
 	} else if (!blink) {
+	    g.drawLine(x + u, y, x + u, y + h);
 	    if (offDelay) {
-		g.fillRect(x + 2, y + 2, Math.max(1, u - 4),
-			   Math.max(1, h - 4));
+		g.fillRect(x, y, u, h);
 	    } else {
 		int pad = Math.max(2, (int) Math.round(u * 0.18));
 		g.drawLine(x + pad, y + pad, x + u - pad, y + h - pad);

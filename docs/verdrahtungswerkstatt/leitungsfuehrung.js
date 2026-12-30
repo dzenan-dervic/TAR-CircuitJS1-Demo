@@ -1,6 +1,6 @@
 // Wegsuche für die Leitungen der Montageplatte. Reine Rechnung ohne DOM.
 // Jede Leitung kennt die schon verlegten und meidet Kreuzungen mit ihnen. Alle Kosten sind in Pixeln Umweg.
-export const COST = {bend: 24, crossing: 70, crowded: 4};
+export const COST = {bend: 24, crossing: 70, crowded: 4, edge: 2};
 // Abstand der Adern in einem Bündel und Mindestabstand zum Gehäuse.
 const PITCH = 10, MARGIN = 1;
 // So weit müssen parallele Leitungen auseinanderliegen, damit jede sichtbar und einzeln anklickbar bleibt.
@@ -54,7 +54,11 @@ export function tightLength(points, others) {
   const own = lines([points]), rest = lines(others);
   let sum = 0;
   for (const axis of ['h', 'v']) for (const [p, a, b] of own[axis]) for (const [q, c, d] of rest[axis])
-    if (Math.abs(p - q) < GAP) { const shared = Math.min(b, d) - Math.max(a, c); if (shared > 12) sum += shared; }
+    if (Math.abs(p - q) < GAP) {
+      const shared = Math.min(b, d) - Math.max(a, c);
+      // Auf derselben Bahn sieht schon eine kurze Berührung wie eine einzige Leitung aus.
+      if (shared > 12) sum += shared; else if (Math.abs(p - q) < 3 && shared > 2) sum += 12;
+    }
   return sum;
 }
 
@@ -110,6 +114,8 @@ export function findRoute(a, b, boxes, lane, width, height, laid = {h: [], v: []
   }
   const crossRight = crossingTable(xs, ys, laid.v), crossDown = crossingTable(ys, xs, laid.h);
   const tightRight = exact && tightTable(xs, ys, laid.h), tightDown = exact && tightTable(ys, xs, laid.v);
+  // Links neben allen Geräten beginnt schon der Rand der Platte.
+  const rim = Math.max(20, Math.min(a.x, b.x, ...boxes.map(r => r.l)) - 1);
   const goalI = xs.indexOf(b.x), goalJ = ys.indexOf(b.y);
   const full = [new Uint8Array(cols * rows), new Uint8Array(cols * rows)];
   const best = new Float64Array(cols * rows * 2).fill(Infinity);
@@ -131,7 +137,9 @@ export function findRoute(a, b, boxes, lane, width, height, laid = {h: [], v: []
       const cell = sj * cols + si, length = Math.abs(xs[i] - xs[n.i]) + Math.abs(ys[j] - ys[n.j]);
       if (exact) full[dir][cell] = (dir ? tightDown[si * (rows - 1) + sj] : tightRight[sj * (cols - 1) + si]) ? 2 : 1;
       else if (!full[dir][cell]) full[dir][cell] = (dir ? crowded(false, xs[i], ys[sj], ys[sj + 1], boxes, laid.v, width) : crowded(true, ys[j], xs[si], xs[si + 1], boxes, laid.h, height)) ? 2 : 1;
-      const cost = n.cost + length * (full[dir][cell] === 2 ? 1 + (exact ? 12 : COST.crowded) : 1) + crossings * crossing + (n.dir >= 0 && n.dir !== dir ? COST.bend : 0);
+      // Außen um die ganze Platte läuft eine Leitung nur, wenn innen kein Weg frei ist.
+      const edge = dir ? xs[i] <= rim || xs[i] >= width - 20 : ys[j] <= 20 || ys[j] >= height - 16;
+      const cost = n.cost + length * ((full[dir][cell] === 2 ? 1 + (exact ? 12 : COST.crowded) : 1) + (edge ? COST.edge : 0)) + crossings * crossing + (n.dir >= 0 && n.dir !== dir ? COST.bend : 0);
       const key = (j * cols + i) * 2 + dir;
       if (best[key] <= cost) continue;
       best[key] = cost;

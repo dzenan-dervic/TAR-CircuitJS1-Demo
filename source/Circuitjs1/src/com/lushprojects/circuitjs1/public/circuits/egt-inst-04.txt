@@ -1,5 +1,5 @@
 <cir f="257" ts="0.000005" ic="16.817414165184545" cb="50" pb="50" vr="5" mts="5e-11">
-  <x x="96 64 486 67" f="4" si="18" te="INST-04 - Installationsschalter und Schaltzeichen"/>
+  <x x="96 64 486 67" f="4" si="18" te="INST-04 | Installationsschalter und Schaltzeichen"/>
   <x x="96 112 462 115" f="4" si="12" te="Eine Schaltstelle: Ausschaltung, Serienschaltung, Gruppenschaltung"/>
   <x x="96 144 397 147" f="4" si="12" te="Zwei Schaltstellen: Wechsel- und Sparwechselschaltung"/>
   <x x="96 176 451 179" f="4" si="12" te="Mehr als zwei: Kreuz-, Stromstoß- und Treppenhaus-Zeitschaltung"/>

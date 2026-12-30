@@ -1,7 +1,7 @@
 <cir f="257" ts="0.00005" ic="382.76258214399064" cb="50" pb="50" vr="5" mts="5e-11">
 <x x="32 48 700 48" f="4" si="20" te="MOTOR-02 | Sternschaltung und Rechtslauf"/>
 <x x="32 80 700 80" f="4" si="14" te="Blatt 13.10, Aufgabe 1: U2, V2 und W2 gemeinsam. L1/L2/L3 an U1/V1/W1."/>
-<x x="32 106 700 106" f="4" si="14" te="MOTOR-01 (Blatt 13.7): Drei um 120 Grad versetzte Ströme bilden ein Drehfeld."/>
+<x x="32 106 700 106" f="4" si="14" te="Drehfeld (Blatt 13.7): Drei um 120 Grad versetzte Ströme bilden ein Drehfeld."/>
 <x x="32 132 700 132" f="4" si="14" te="Zwei Außenleiter tauschen kehrt das Feld um. Synchrondrehzahl n_s = 60 f / p in 1/min."/>
 <x x="32 158 700 158" f="4" si="14" te="PE ist als eigener Gehäuseanschluss dargestellt. Das Wicklungsmodell hat vier Pole, im Lernbuch zwei."/>
 <EGTDrehstromquelle x="16 240 32 240" f="0" urms="230" fr="50" des="U1"/>

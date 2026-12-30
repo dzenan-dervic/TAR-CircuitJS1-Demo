@@ -1,7 +1,7 @@
 // Bauteile platzieren, Leitungen verbinden und die Montagefläche zeichnen.
 import {bindSideTabs} from './seitenreiter.js';
 import {MAX_MODULES, MAX_NOMINAL_POWER, MAX_VOLTAGE, MAX_WIRES, relayContactSet} from './projektdatei.js?v=grenzen';
-import {crossings, findRoute, layoutScore, lines, orderLanes, routeCost, tightLength} from './leitungsfuehrung.js?v=5';
+import {crossings, findRoute, layoutScore, lines, orderLanes, routeCost, tightLength} from './leitungsfuehrung.js?v=6';
 const TAB_HINT = '\nZum Verschieben nach oben oder unten ziehen (Tastatur: Alt+Pfeiltasten)';
 
 // Verlegearten, aus denen die ruhigste gewählt wird: Kosten je Kreuzung, Klemmen nach Ziel auffächern.
@@ -214,7 +214,11 @@ export function createEditor(ctx) {
     ctx.state.modules.filter(ctx.services.editor.isMeter).forEach(x=>{if(gone(x.probeRed))x.probeRed=null;if(gone(x.probeBlack))x.probeBlack=null;if(x.measuredWire&&(gone(x.measuredWire.a)||gone(x.measuredWire.b)))x.measuredWire=null;});
   }
   const isProtection = m=>m.type==='motorprotection'||m.type==='breaker';
-  const componentTitle = m=>ctx.services.editor.isCombinedTaster(m)&&m.latching?'SCHALTER · RASTEND':m.type==='note'&&m.noteStyle==='label'?'BESCHRIFTUNG':m.type==='note'&&m.noteStyle==='frame'?'MARKIERUNGSRAHMEN':m.type==='terminal'&&m.terminalVersion===2?'REIHENKLEMMEN':ctx.config.types[m.type];
+  // Trennstellen für lange Namen. Der Browser bricht dort mit Bindestrich um, der gespeicherte Name bleibt gleich.
+  const hyphenate = text=>text.replace(/treppen(?=licht)|aus(?=schalter)|licht(?=schalter)|reihen(?=klemmen)/gi,'$&\u00AD');
+  // Einpolige Sicherungen und kurze Klemmenblöcke sind zu schmal für den vollen Namen.
+  const isNarrow = m=>m.type==='breaker'&&m.poles!==3||m.type==='terminal'&&m.terminalVersion===2&&ctx.services.editor.terminalPoles(m)<=4;
+  const componentTitle = m=>isNarrow(m)?(m.type==='breaker'?'SICHERUNG':'KLEMMEN'):ctx.services.editor.isCombinedTaster(m)&&m.latching?'SCHALTER · RASTEND':m.type==='note'&&m.noteStyle==='label'?'BESCHRIFTUNG':m.type==='note'&&m.noteStyle==='frame'?'MARKIERUNGSRAHMEN':m.type==='terminal'&&m.terminalVersion===2?'REIHENKLEMMEN':ctx.config.types[m.type];
   function defaultNom(m){
     m.locked=!!m.locked;
     if(m.type==='junction'){m.junctionVersion=2;m.boxWidth=Number.isFinite(m.boxWidth)?Math.max(240,Math.min(1600,m.boxWidth)):420;m.boxHeight=Number.isFinite(m.boxHeight)?Math.max(180,Math.min(1600,m.boxHeight)):360;}
@@ -301,10 +305,10 @@ export function createEditor(ctx) {
     if(m.type==='timer')return '15 gemeinsam · 16 NC · 18 NO';
     if(m.type==='overload')return 'Öffner 95–96 · Schließer 97–98';
     if(m.type==='staircase')return m.threeWire?'L · N · S/L′':'L · N · T · L′';
-    if(ctx.services.editor.isProtection(m))return m.type==='motorprotection'?'3 Pole · 1 NO + 1 NC':'Leitungsschutzschalter';
+    if(ctx.services.editor.isProtection(m))return m.type==='motorprotection'?'3 Pole · 1 NO + 1 NC':isNarrow(m)?'LS · 1-polig':'Leitungsschutzschalter';
     if(ctx.services.editor.isMeter(m))return 'Messleitungen · nicht im Stromkreis';
     if(m.type==='relay')return 'A1 / A2 · eigene Spule';
-    if(m.type==='terminal')return ctx.services.editor.terminalCaption(m);
+    if(m.type==='terminal')return isNarrow(m)?ctx.services.editor.terminalPoles(m)+'-polig':ctx.services.editor.terminalCaption(m);
     if(m.type==='rail')return ctx.services.editor.railCaption(m);
     if(m.type==='contactor')return '3 Leistungskontakte + 1 NO';
     if(m.type==='auxiliary')return 'gekoppelt an '+(m.parent||'');
@@ -339,7 +343,8 @@ export function createEditor(ctx) {
     const label=m.el.querySelector('.handle-label');
     if(label){label.textContent=ctx.services.editor.shortName(m);label.style.background=tone;label.style.color=ctx.services.editor.badgeInk(tone);}
     const name=m.el.querySelector('.handle-name');
-    if(name){name.textContent=m.description||ctx.services.editor.componentTitle(m);name.title=name.textContent;name.style.setProperty('--title-lines',String(m.titleLines||2));const length=[...name.textContent].length;name.style.setProperty('--title-font-size',length>32?'9px':length>22?'10px':'11px');}
+    m.el.classList.toggle('narrow-title',isNarrow(m));
+    if(name){name.title=m.description||ctx.services.editor.componentTitle(m);name.textContent=hyphenate(name.title);name.style.setProperty('--title-lines',String(m.titleLines||2));const length=[...name.title].length;name.style.setProperty('--title-font-size',length>32?'9px':length>22?'10px':'11px');}
     const sub=m.el.querySelector('.handle-sub');
     if(sub){sub.textContent=ctx.services.editor.moduleSubtitle(m);sub.title=sub.textContent;sub.hidden=!sub.textContent;}
   }
@@ -1896,6 +1901,25 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     }
     return points;
   }
+  // Läuft eine Leitung ein Stück auf sich selbst zurück, bleibt sonst ein kurzer Haken stehen.
+  function dropHooks(points){
+    for(let i=points.length-2;i>0;i--){
+      const [prev,p,next]=[points[i-1],points[i],points[i+1]];
+      for(const k of [0,1]){
+        const back=(p[k]-prev[k])*(next[k]-p[k])<0,before=Math.abs(p[1-k]-prev[1-k]),after=Math.abs(next[1-k]-p[1-k]);
+        // Das erste und letzte Stück darf schräg sein, dort fächern die Adern einer Klemme auf.
+        const straight=before<.5||i===1&&before<22,straightNext=after<.5||i===points.length-2&&after<22;
+        if(back&&straight&&straightNext&&(before<.5||after<.5)){points.splice(i,1);break;}
+      }
+    }
+    // Ein kleiner Versatz gleich hinter der Klemme geht im schrägen Stück auf.
+    for(const ends of [[0,1,2,3],[-1,-2,-3,-4]]){
+      const [terminal,exit,step,on]=ends.map(i=>points.at(i));
+      if(points.length<5)break;
+      for(const k of [0,1])if(Math.abs(terminal[k]-exit[k])>.5&&Math.abs(exit[1-k]-step[1-k])<.5&&Math.abs(step[k]-on[k])<.5&&Math.abs(step[k]-terminal[k])<22&&Math.abs(exit[1-k]-terminal[1-k])>22&&(on[1-k]-step[1-k])*(exit[1-k]-terminal[1-k])>0){points.splice(points.indexOf(exit),1);break;}
+    }
+    return ctx.services.editor.tidyPoints(points);
+  }
   function motorLeadSides(p,box){
     const center=(box.l+box.r)/2;
     const assignments=new Map();
@@ -2355,7 +2379,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const routes=layoutWires(routed.filter(r=>!r.d),boxes);
     for(let k=routed.length-1;k>=0;k--){
       const r=routed[k];if(r.d)continue;
-      r.pts=routes.get(r.w).pts.map(p=>[...p]);
+      r.pts=dropHooks(routes.get(r.w).pts.map(p=>[...p]));
       if(!r.pts.length){blocked.unshift(r.w.a+' – '+r.w.b);routed.splice(k,1);}
     }
     routed.forEach(r=>{

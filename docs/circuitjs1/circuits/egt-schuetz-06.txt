@@ -7,12 +7,12 @@
   <w x="224 160 400 160" f="0"/>
   <w x="400 160 656 160" f="0"/>
   <EGTSicherung x="192 208 240 288" f="1" sx="4" sy="5" des="F1" poles="1" in="6" ch="1"/>
-  <EGTSchuetzHilfskontakt x="192 336 240 400" f="1" sx="3" sy="4" des="Q1" cn="3"/>
+  <EGTSchuetzHilfskontakt x="192 336 240 400" f="1" sx="3" sy="4" des="Q1" cn="0"/>
   <w x="224 160 224 192" f="0"/>
   <w x="224 288 224 320" f="0"/>
   <w x="224 400 224 544" f="0"/>
   <EGTSicherung x="368 208 416 288" f="1" sx="4" sy="5" des="F2" poles="1" in="6" ch="1"/>
-  <EGTSchuetzHilfskontakt x="368 336 416 400" f="1" sx="3" sy="4" des="Q2" cn="3"/>
+  <EGTSchuetzHilfskontakt x="368 336 416 400" f="1" sx="3" sy="4" des="Q2" cn="0"/>
   <w x="400 160 400 192" f="0"/>
   <w x="400 288 400 320" f="0"/>
   <w x="400 400 400 544" f="0"/>

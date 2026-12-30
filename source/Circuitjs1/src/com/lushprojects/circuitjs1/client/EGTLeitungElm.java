@@ -45,6 +45,8 @@ class EGTLeitungElm extends WireElm {
     static final int FLAG_CORNER_H_FIRST = 1 << 17;
     /** L: erst senkrecht, Ecke bei (x1, y2). */
     static final int FLAG_CORNER_V_FIRST = 1 << 18;
+    /** Unbenutzte Ader: offener Ring am zweiten Ende statt Punkt (Blatt 6.2). */
+    static final int FLAG_FREE_END = 1 << 21;
 
     /** Leiter für die nächste gezeichnete EGT-Leitung (Menüwahl, bleibt bis zur nächsten Wahl). */
     static int pendingLeiterArt = ROLE_L1;
@@ -305,6 +307,12 @@ class EGTLeitungElm extends WireElm {
     /** Knick: elektrischer Knoten, aber kein sichtbarer Post (Knick ≠ Verbindung). */
     boolean isBendPost(int n) {
 	return hasCorner() && n > 0 && n < getPostCount() - 1;
+    }
+
+    /** Zweites Ende ist absichtlich nicht angeschlossen. */
+    boolean isFreeEndPost(int n) {
+	return (flags & FLAG_FREE_END) != 0 && n == getPostCount() - 1
+		&& countOtherPostsAt(getPost(n)) == 0;
     }
 
     int countOtherPostsAt(Point p) {
@@ -589,6 +597,16 @@ class EGTLeitungElm extends WireElm {
 		if (countOtherPostsAt(routePoints.get(i)) >= 1)
 		    drawPost(g, routePoints.get(i));
 	    }
+	}
+	if (isFreeEndPost(getPostCount() - 1)) {
+	    g.setColor(app.getBackgroundColor());
+	    g.fillOval(point2.x - 5, point2.y - 5, 10, 10);
+	    g.setColor(mark ? selectColor : whiteColor);
+	    g.setLineWidth(2);
+	    g.context.beginPath();
+	    g.context.arc(point2.x, point2.y, 5, 0, 2 * Math.PI, false);
+	    g.context.stroke();
+	    g.setLineWidth(1);
 	}
 	drawPosts(g);
     }

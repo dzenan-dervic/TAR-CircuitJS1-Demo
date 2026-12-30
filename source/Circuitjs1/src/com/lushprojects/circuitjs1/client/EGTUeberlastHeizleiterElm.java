@@ -277,8 +277,9 @@ class EGTUeberlastHeizleiterElm extends ChipElm implements EGTUeberlastSource {
 	    g.setColor(whiteColor);
 	    for (int i = 0; i < 6; i++)
 		EGTStyle.drawPinLabelBeside(g, this, pins[i].post.x,
-					    pins[i].post.y, LABELS[i],
-					    whiteColor);
+					    pins[i].post.y
+					    + (pins[i].post.y < cy ? 15 : -15),
+					    LABELS[i], whiteColor, true);
 	    String heatTxt = tripped ? "ausgelöst" : "bereit";
 	    int[] ab = EGTStyle.drawHousingAnno(g, this, left, top, right,
 		    bottom, whiteColor, designation, heatTxt, null);

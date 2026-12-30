@@ -1,6 +1,6 @@
 <cir f="257" ts="0.000005" ic="8.317675255139995" cb="50" pb="50" vr="5" mts="5e-11">
-  <x x="64 80 640 80" f="4" si="18" te="MOTOR-05 – Kondensatormotor Rechtslauf" />
-  <x x="64 112 640 112" f="4" si="14" te="U1/U2 Hauptwicklung · Z1/Z2 Hilfswicklung · C_B Betriebskondensator" />
+  <x x="64 72 640 72" f="4" si="18" te="MOTOR-05 | Kondensatormotor Rechtslauf" />
+  <x x="64 104 640 104" f="4" si="14" te="U1/U2 Hauptwicklung · Z1/Z2 Hilfswicklung · C_B Betriebskondensator" />
   <EGTSpannungsquelle x="0 208 32 208" f="0" urms="230" fr="50" des="U1" />
   <EGTKondensatormotor x="224 224 336 336" f="8388608" sx="7" sy="7" des="M1" un="230" pn="250" ru="35" rz="55" lu="0.18" lz="0.24" j="0.12" b="0.65" />
   <x x="640 192 1040 192" f="4" si="14" te="C_B = 12 µF" />
@@ -8,6 +8,7 @@
   <egtleitung x="96 208 272 208" f="0" role="0" bez="L1" col="#8b4513" />
   <egtleitung x="272 208 272 144" f="0" role="0" bez="L1" col="#8b4513" />
   <egtleitung x="272 144 384 144" f="0" role="0" bez="L1" col="#8b4513" />
+  <x x="386 126 412 129" f="4" si="12" te="C_B" />
   <c x="384 144 480 144" f="0" c="0.000012" iv="0.001" sr="0" />
   <egtleitung x="96 240 144 240" f="0" role="3" bez="N" col="#267db7" />
   <egtleitung x="144 240 144 400" f="0" role="3" bez="N" col="#267db7" />

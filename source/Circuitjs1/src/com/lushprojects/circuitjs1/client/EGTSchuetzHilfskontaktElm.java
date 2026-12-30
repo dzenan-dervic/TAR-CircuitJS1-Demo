@@ -231,6 +231,8 @@ class EGTSchuetzHilfskontaktElm extends ChipElm implements EGTDesignatable {
 	    g.drawLine(cx, botY, pins[1].post.x, pins[1].post.y);
 	    if (isNC())
 		EGTStyle.drawNcContact(g, cx, topY, botY, closed, stroke);
+	    else if (contactNo == 0)
+		EGTStyle.drawContactorNoContact(g, cx, topY, botY, closed, stroke);
 	    else
 		EGTStyle.drawNoContact(g, cx, topY, botY, closed, stroke,
 				      false);

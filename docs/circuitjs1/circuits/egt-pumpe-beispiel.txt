@@ -22,7 +22,7 @@ x 208 16 224 16 4 14 Pumpe-Beispiel\s-\sLOGIK-08\szwei\sRS\s+\sHand/Auto
 440 144 112 144 0 0 3 N #1E90FF
 440 144 0 288 0 0 3 N #1E90FF
 440 288 0 288 64 0 3 N #1E90FF
-x 352 -168 368 -168 4 14 Geber\sder\sAnlage\s(HMI)\s-\sSPS-Eingaenge
+x 352 -168 368 -168 4 14 Geber\sder\sAnlage\s(HMI)\s-\sSPS-Eingänge
 469 352 64 352 0 0 0 40 230 0 0 0.5 I1 Taster\sEIN
 469 400 64 400 0 0 0 40 230 0 0 0.5 I2 Taster\sAUS\sÖffner
 469 448 64 448 0 0 0 40 230 0 0 0.5 I3 Sensor\sMin
@@ -31,7 +31,7 @@ x 352 -168 368 -168 4 14 Geber\sder\sAnlage\s(HMI)\s-\sSPS-Eingaenge
 469 592 64 592 0 0 0 40 230 0 0 0.5 I6 Motorschutz\sF1\sÖffner
 469 640 64 640 0 0 0 40 230 0 0 0.5 I7 Hand\s/\sAuto
 469 688 64 688 0 0 0 40 230 0 0 0.5 I8 Not-Aus\sÖffner
-x 48 448 64 448 4 14 Ausgaenge\sder\sAnlage\s(HMI)
+x 48 448 64 448 4 14 Ausgänge\sder\sAnlage\s(HMI)
 440 272 416 272 768 0 0 L1 #8B4513
 440 336 416 336 768 0 0 L1 #8B4513
 440 400 416 400 768 0 0 L1 #8B4513

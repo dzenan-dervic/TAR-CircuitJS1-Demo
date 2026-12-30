@@ -5,6 +5,7 @@ import {separateCircuits} from './stromkreise.js?v=stromkreise';
 const line = '#6b3f24';
 const neutral = '#347caa';
 const switched = '#b98c24';
+const control = '#bb4234';
 const travellers = ['#384540', '#8d9296'];
 const phases = [line, ...travellers];
 
@@ -178,7 +179,8 @@ function starDeltaLesson(title, overloadPosition) {
     const inWinding = overloadPosition === 'B';
     if (inWinding) b.wire('Q2.'+output,'F3.'+input,phases[i]);
     b.wire((inWinding ? 'F3.' : 'Q2.')+output,'M1.'+inPort,phases[i]);
-    b.wire('Q2.'+output,'Q3.'+input,phases[i]);
+    // Blatt 10.5 greift das Dreieckschütz vor dem Netzschütz ab, Blatt 13.11 dahinter.
+    b.wire(automatic ? upstream : 'Q2.'+output,'Q3.'+input,phases[i]);
     b.wire('M1.'+outPort,'Q1.'+input,phases[i]);
     b.wire('Q3.'+output,'M1.'+deltaPort,phases[i]);
   }
@@ -193,10 +195,10 @@ function starDeltaLesson(title, overloadPosition) {
     b.part('S2','start',650,780,{description:'Start'});
     b.part('K1','timer',1690,725,{nomV:24,nomP:2,timerMode:0,delayOn:5,delayOff:.25});
     b.part('P1','pilot',2030,730,{nomV:24,nomP:2,signalColor:'red',description:'Überlast'});
-    b.wire('G1.+24','F3.95');
-    b.wire('F3.96','S1.21');
-    b.wire('S1.22','S2.13');
-    b.wire('S1.22','Q2.13');
+    b.wire('G1.+24','F3.95',control);
+    b.wire('F3.96','S1.21',control);
+    b.wire('S1.22','S2.13',control);
+    b.wire('S1.22','Q2.13',control);
     b.wire('S2.14','Q2.A1',switched);
     b.wire('Q2.14','Q2.A1',switched);
     b.wire('Q2.A1','K1.A1',switched);
@@ -204,7 +206,7 @@ function starDeltaLesson(title, overloadPosition) {
     b.wire('K1.A2','G1.0V',neutral);
     b.wire('K1.16','Q3H.61',switched);
     b.wire('K1.18','Q1H.61',switched);
-    b.wire('G1.+24','F3.97');
+    b.wire('G1.+24','F3.97',control);
     b.wire('F3.98','P1.X1',switched);
     b.wire('P1.X2','G1.0V',neutral);
     verteilen(b.project,'G1.0V','X1',56,1260,'0V');
@@ -212,21 +214,21 @@ function starDeltaLesson(title, overloadPosition) {
   } else {
     for (const [id,x,label,output] of [['S1',390,'Stern','Q3H.61'],['S2',590,'Netz','Q2.A1'],['S3',790,'Dreieck','Q1H.61']]) {
       rocker(b,id,x,875,label);
-      b.wire('G1.+24',id+'.13');
+      b.wire('G1.+24',id+'.13',control);
       b.wire(id+'.14',output,switched);
     }
   }
   // In diesen Plänen ist U2 die Drehstromeinspeisung und U1 die Steuerspannung.
   const project = umbenennen(b.project,automatic ? {U1:'U2',Q1:'Q2',Q2:'Q1'} : {U1:'U2'});
-  if (!automatic) return separateCircuits(project,2000,510,{
-    U2:[56,215],F1:[374,215],Q2:[680,215],Q3:[1010,215],M1:[1300,215],Q1:[1710,215],
+  if (!automatic) return separateCircuits(project,2070,510,{
+    U2:[56,215],F1:[374,215],Q2:[680,215],Q3:[1010,215],M1:[1370,215],Q1:[1780,215],
     G1:[56,940],S1:[300,940],S2:[540,940],S3:[780,940],Q3H:[1040,1040],Q1H:[1300,1040],
   });
   // Einbauort A liegt vor dem Netzschütz, B in der Zuleitung zu den Wicklungen.
   const row = overloadPosition === 'A'
     ? {F1:[434,215],F3:[740,215],Q1:[1070,215],Q3:[1400,215],M1:[1740,215],Q2:[2120,215]}
-    : {F1:[474,215],Q1:[780,215],F3:[1110,215],Q3:[1540,215],M1:[1840,215],Q2:[2200,215]};
-  return separateCircuits(project,2500,730,{
+    : {F1:[474,215],Q1:[780,215],F3:[1110,215],Q3:[1540,215],M1:[1910,215],Q2:[2270,215]};
+  return separateCircuits(project,overloadPosition === 'A' ? 2500 : 2520,730,{
     U2:[56,215],...row,
     G1:[56,940],S1:[300,940],S2:[540,940],X2:[800,1040],K1:[1030,940],Q3H:[1330,1040],Q2H:[1600,1040],P1:[1900,1040],X1:[300,1345],
   });

@@ -398,69 +398,120 @@ class EGTTreppenlichtElm extends ChipElm implements EGTDesignatable {
 	}
     }
 
+    /** Wechsler: linker Kontakt mit Haken (Ruhelage), rechter Kontakt als Schließer. */
+    void drawChangeover(Graphics g, int pivotX, int pivotY, int topY, boolean right) {
+        g.drawLine(pivotX - 10, topY, pivotX - 2, topY);
+        g.drawLine(pivotX, pivotY, right ? pivotX + 10 : pivotX - 7, right ? topY : topY - 4);
+    }
+
     // Inneres Schaltbild nach Blatt 6.14; die äußeren Klemmen bleiben unverändert.
     void drawSideSchematic(Graphics g) {
         int[] b = new int[4];
         boxBounds(b);
         int left = b[0], top = b[1], right = b[2];
-        int coilX = left + 44, coilY = top + 48;
-        int contactX = right - 52;
+        int coilX = left + 40, coilY = top + 40;
+        int railY = top + 6, feedX = right - 14, outX = right - 6;
         int lineY = pins[lineNode()].stub.y;
         int neutralY = pins[N_A2].stub.y;
+        int triggerY = pins[N_A1].stub.y;
+        int lampY = pins[lampNode()].stub.y;
+        // Q1 zeigt den Zeitkontakt. Im Dauerbetrieb überbrückt ihn Q2.
+        boolean timed = contactClosed() && !dauerlicht;
         Color stroke = needsHighlight() ? selectColor : whiteColor;
         g.save();
         try {
             g.setColor(stroke);
             g.setLineWidth(1.5);
-            // Steuereingang und rückfallverzögerte Spule Q1.
-            int triggerY = pins[N_A1].stub.y;
-            g.drawLine(right - 22, triggerY, right - 22, top + 28);
-            g.drawLine(right - 22, top + 28, coilX, top + 28);
-            g.drawLine(coilX, top + 28, coilX, coilY - 5);
-            g.drawLine(right - 22, triggerY, right, triggerY);
+            // L über die obere Schiene zum Kontakt Q1 und zu D von Q2.
+            g.drawLine(left, lineY, left + 10, lineY);
+            g.drawLine(left + 10, lineY, left + 10, railY);
+            g.drawLine(left + 10, railY, feedX, railY);
             EGTStyle.drawZeitCoil(g, coilX, coilY, 10, true, stroke, false);
-            g.drawLine(coilX, coilY + 5, coilX, top + 64);
-            if (threeWire()) {
-                // Q2 öffnet den Spulenpfad während des Nachlaufs.
-                g.drawLine(coilX, top + 64, coilX + (contactClosed() ? -8 : 0), top + 73);
-                g.drawLine(coilX, top + 73, coilX, neutralY);
-            } else {
-                g.drawLine(coilX, top + 64, coilX, neutralY);
-            }
-            g.drawLine(left, neutralY, coilX, neutralY);
-            // Arbeitskontakt und mechanische Kopplung.
-            g.drawLine(left, lineY, left + 22, lineY);
-            g.drawLine(left + 22, lineY, left + 22, top + 8);
-            g.drawLine(left + 22, top + 8, contactX, top + 8);
-            g.drawLine(contactX, top + 8, contactX, top + 36);
-            g.drawLine(contactX, top + 60, contactX + (contactClosed() ? 0 : -10), top + 36);
-            EGTStyle.drawMechLink(g, coilX + 10, contactX - 5, coilY, stroke);
-            // T führt über den Zeitkontakt, D direkt zur Phase.
-            int modeX = right - 28, outputY = top + 92;
             g.setLineWidth(1.5);
-            g.drawLine(contactX, top + 60, contactX, top + 70);
-            g.drawLine(contactX, top + 70, modeX - 12, top + 70);
-            g.drawLine(right - 8, top + 8, contactX, top + 8);
-            g.drawLine(right - 8, top + 8, right - 8, top + 70);
-            g.drawLine(modeX, outputY, dauerlicht ? right - 8 : modeX - 12, top + 70);
-            g.drawLine(modeX, outputY, right - 4, outputY);
-            int lampY = pins[lampNode()].stub.y;
-            g.drawLine(right - 4, outputY, right - 4, lampY);
-            g.drawLine(right - 4, lampY, right, lampY);
+            int modeX, modeTop = top + 62, modeY = top + 86, actuatorX;
+            if (threeWire()) {
+                // Q1 ist Wechsler: in Ruhe liegt die Spule an T, im Nachlauf L.
+                int pivotX = left + 88;
+                modeX = pivotX + 10;
+                g.drawLine(coilX, coilY + 5, coilX, neutralY);
+                g.drawLine(coilX, neutralY, left, neutralY);
+                g.drawLine(coilX, coilY - 5, coilX, top + 16);
+                g.drawLine(coilX, top + 16, pivotX - 10, top + 16);
+                g.drawLine(pivotX - 10, top + 16, pivotX - 10, top + 28);
+                g.drawLine(pivotX + 10, railY, pivotX + 10, top + 28);
+                drawChangeover(g, pivotX, top + 50, top + 28, timed);
+                g.drawLine(pivotX, top + 50, pivotX, modeTop);
+                drawDelayLink(g, coilX + 10, pivotX - (timed ? -5 : 4), coilY, stroke);
+                g.drawLine(modeX, modeY, modeX, top + 100);
+                g.drawLine(modeX, top + 100, outX, top + 100);
+                g.drawLine(outX, top + 100, outX, triggerY);
+                g.drawLine(outX, triggerY, right, triggerY);
+                actuatorX = left + 48;
+            } else {
+                int contactX = left + 84;
+                modeX = contactX + 10;
+                g.drawLine(coilX, coilY - 5, coilX, top + 16);
+                g.drawLine(coilX, top + 16, left + 14, top + 16);
+                g.drawLine(left + 14, top + 16, left + 14, neutralY);
+                g.drawLine(left + 14, neutralY, left, neutralY);
+                // Zeitkontakt Q1 als Schließer.
+                g.drawLine(contactX, railY, contactX, top + 28);
+                g.drawLine(contactX, top + 50, contactX - (timed ? 0 : 10), top + 28);
+                g.drawLine(contactX, top + 50, contactX, modeTop);
+                drawDelayLink(g, coilX + 10, contactX - (timed ? 0 : 5), coilY, stroke);
+                // Erster Kontakt von Q2: T verbindet die Spule mit den Tastern.
+                int triggerX = coilX + 10;
+                g.drawLine(coilX, coilY + 5, coilX, modeTop);
+                drawChangeover(g, triggerX, modeY, modeTop, dauerlicht);
+                g.drawLine(triggerX + 10, modeTop, triggerX + 10, modeTop - 6);
+                g.drawLine(triggerX, modeY, triggerX, top + 102);
+                g.drawLine(triggerX, top + 102, outX, top + 102);
+                g.drawLine(outX, top + 102, outX, lampY + 5);
+                g.context.beginPath();
+                g.context.arc(outX, lampY, 5, Math.PI / 2, -Math.PI / 2, true);
+                g.context.stroke();
+                g.drawLine(outX, lampY - 5, outX, triggerY);
+                g.drawLine(outX, triggerY, right, triggerY);
+                g.drawLine(modeX, modeY, modeX, lampY);
+                g.drawLine(modeX, lampY, right, lampY);
+                actuatorX = left + 20;
+            }
+            // Betriebsartenschalter Q2: T über den Zeitkontakt, D direkt an L.
+            drawChangeover(g, modeX, modeY, modeTop, dauerlicht);
+            g.drawLine(modeX + 10, modeTop, modeX + 10, top + 54);
+            g.drawLine(modeX + 10, top + 54, feedX, top + 54);
+            g.drawLine(feedX, top + 54, feedX, railY);
+            int actuatorY = top + 76;
+            g.drawLine(actuatorX, actuatorY - 4, actuatorX, actuatorY + 4);
+            g.drawLine(actuatorX, actuatorY, actuatorX + 5, actuatorY);
+            g.drawLine(actuatorX + 5, actuatorY, actuatorX + 8, actuatorY + 5);
+            g.drawLine(actuatorX + 8, actuatorY + 5, actuatorX + 11, actuatorY);
+            EGTStyle.drawMechLink(g, actuatorX + 11, modeX - 3, actuatorY, stroke);
+            g.setColor(stroke);
             g.setFont(new Font("SansSerif", 0, 10));
             g.drawString("L", left - 18, lineY - 6);
             g.drawString("N", left - 18, neutralY - 6);
             g.drawString(threeWire() ? "S/L'" : "T", right + 5, triggerY - 6);
             if (!threeWire()) g.drawString("L'", right + 5, neutralY - 6);
-            g.drawString("Q1", left + 12, coilY - 10);
-            if (threeWire()) g.drawString("Q2", left + 12, top + 71);
-            g.drawString("T", modeX - 15, top + 67);
-            g.drawString("D", right - 16, top + 67);
+            g.drawString("Q1", left + 19, coilY - 9);
+            g.drawString("Q2", threeWire() ? left + 45 : left + 18, top + 98);
+            g.drawString("T", modeX - 19, modeTop + 1);
+            g.drawString("D", modeX + 13, top + 51);
             g.setFont(new Font("SansSerif", 0, 12));
             g.drawString(settingLabel(), left, b[3] + 16);
         } finally {
             g.restore();
         }
+    }
+
+    /** Kopplung Spule–Kontakt mit Bogen für die Rückfallverzögerung. */
+    void drawDelayLink(Graphics g, int from, int to, int cy, Color stroke) {
+        EGTStyle.drawMechLink(g, from, to, cy, stroke);
+        g.setColor(stroke);
+        g.setLineWidth(1.5);
+        g.context.beginPath();
+        g.context.arc(from + 8, cy, 5, -Math.PI / 2, Math.PI / 2, false);
+        g.context.stroke();
     }
 
     void drawZh(Graphics g, int left, int top, int right, int bottom,

@@ -1,7 +1,7 @@
 // Erst alle Bereiche verbinden, dann die Oberfläche und die Bridge starten.
 import {createContext} from './zustand.js?v=werkzeuge';
-import {createEditor} from './editor.js?v=bedienung';
-import {createProject} from './projekt.js?v=bedienung';
+import {createEditor} from './editor.js?v=lernbuch';
+import {createProject} from './projekt.js?v=lernbuch';
 import {createSimulation} from './simulation.js?v=bedienung';
 import {createSettings} from './einstellungen.js?v=werkzeuge';
 

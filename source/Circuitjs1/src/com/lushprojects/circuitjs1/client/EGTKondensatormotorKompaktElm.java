@@ -342,8 +342,23 @@ class EGTKondensatormotorKompaktElm extends ChipElm implements EGTDesignatable {
             g.setLineWidth(2);
             drawThickLine(g, a, bt, 2);
             drawThickLine(g, bt, ca, 2);
-            drawThickLine(g, cb, bb, 2);
+            // Hilfswicklung in Reihe zu C_B, nicht C_B direkt zwischen L und N.
+            int windings = 4;
+            double coilStart = 2, coilRadius = Math.max(3, Math.min(5, len * .04));
+            double coilEnd = coilStart + 2 * coilRadius * windings;
+            drawThickLine(g, cb, axisPoint(cx, cy, ux, uy, coilStart, px, py, branchOffset), 2);
+            drawThickLine(g, axisPoint(cx, cy, ux, uy, coilEnd, px, py, branchOffset), bb, 2);
             drawThickLine(g, bb, b, 2);
+            double axisAngle = Math.atan2(uy, ux);
+            g.setLineWidth(2);
+            for (int i = 0; i < windings; i++) {
+                double along = coilStart + coilRadius * (2 * i + 1);
+                g.context.beginPath();
+                g.context.arc(cx + ux * along + px * branchOffset,
+                        cy + uy * along + py * branchOffset,
+                        coilRadius, axisAngle - Math.PI, axisAngle, false);
+                g.context.stroke();
+            }
             Point ca1 = axisPoint(ca.x, ca.y, px, py, -9, ux, uy, 0);
             Point ca2 = axisPoint(ca.x, ca.y, px, py, 9, ux, uy, 0);
             Point cb1 = axisPoint(cb.x, cb.y, px, py, -9, ux, uy, 0);
@@ -390,6 +405,11 @@ class EGTKondensatormotorKompaktElm extends ChipElm implements EGTDesignatable {
             g.setFont(new Font("normal", 0, 9));
             g.setColor(lightGrayColor);
             g.drawString(Locale.LS("intern"), capLabelX, capLabelY + 11);
+            // Rechtslauf: C_B an Z1. Linkslauf: C_B an Z2 (Blatt 13.13).
+            Point zTop = axisPoint(cx, cy, ux, uy, coilStart + 4, px, py, branchOffset + 15);
+            Point zBottom = axisPoint(cx, cy, ux, uy, coilEnd - 2, px, py, branchOffset + 15);
+            g.drawString(direction < 0 ? "Z2" : "Z1", zTop.x, zTop.y);
+            g.drawString(direction < 0 ? "Z1" : "Z2", zBottom.x, zBottom.y);
             g.context.setTextAlign("left");
             g.context.setTextBaseline("alphabetic");
 

@@ -27,7 +27,7 @@ x 208 16 224 16 4 14 Tor-Beispiel\sRS\sSelbsthaltung
 440 144 112 144 0 0 3 N #1E90FF
 440 144 0 288 0 0 3 N #1E90FF
 440 288 0 288 64 0 3 N #1E90FF
-x 352 -168 368 -168 4 14 Geber\sder\sAnlage\s(HMI)\s-\sSPS-Eingaenge
+x 352 -168 368 -168 4 14 Geber\sder\sAnlage\s(HMI)\s-\sSPS-Eingänge
 469 352 64 352 0 0 0 40 230 0 0 0.5 I1 Taster\sAUF
 469 400 64 400 0 0 0 40 230 0 0 0.5 I2 Taster\sZU
 469 448 64 448 0 0 0 40 230 0 0 0.5 I3 Taster\sSTOP
@@ -36,7 +36,7 @@ x 352 -168 368 -168 4 14 Geber\sder\sAnlage\s(HMI)\s-\sSPS-Eingaenge
 469 592 64 592 0 0 0 40 230 0 0 0.5 I6 B1\sLichtschranke
 469 640 64 640 0 0 0 40 230 0 0 0.5 I7 Sicherheitsleiste
 469 688 64 688 0 0 0 40 230 0 0 0.5 I8 Not-Aus
-x 48 448 64 448 4 14 Ausgaenge\sder\sAnlage\s(HMI)
+x 48 448 64 448 4 14 Ausgänge\sder\sAnlage\s(HMI)
 470 272 416 272 464 4 Q1 Motor\sAUF
 470 336 416 336 464 4 Q2 Motor\sZU
 470 400 416 400 464 4 Q3 Ampel\sgelb

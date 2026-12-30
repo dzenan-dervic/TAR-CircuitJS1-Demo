@@ -19,7 +19,9 @@ w 272 200 296 200 0
 w 376 192 476 192 0
 w 476 192 496 192 0
 x 480 232 544 232 4 13 X\s=\sA\sUND\sB
-x 64 350 128 350 4 13 Steuerstromkreis\s24\sV\s/\sReihenschaltung\szweier\sgesteuerter\sSchließer
+x 176 350 240 350 4 13 Steuerstromkreis\s24\sV\s/\sReihenschaltung\szweier\sgesteuerter\sSchließer
+x 200 460 216 460 4 15 S1
+x 408 460 424 460 4 15 S2
 R 160 416 104 416 0 0 40 24 0 0 0.5
 159 160 416 256 416 0 0.01 1e10 2.5
 159 368 416 464 416 0 0.01 1e10 2.5

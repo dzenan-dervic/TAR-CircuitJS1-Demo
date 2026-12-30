@@ -1,4 +1,4 @@
-import {savedSchuetzExamples} from './schuetz-vorlagen.js?v=motor-einfach';
+import {savedSchuetzExamples} from './schuetz-vorlagen.js?v=lernbuch';
 import {umbenennen} from './kennzeichen.js';
 import {verteilen} from './verteilung.js';
 import {circuitFrames, separateCircuits} from './stromkreise.js?v=stromkreise';
@@ -259,7 +259,7 @@ function delayedStart() {
   const project=structuredClone(savedSchuetzExamples['09']);
   for(const w of project.wires) if(w.a==='G1.+24') w.a='F1.2';
   breaker({part:(id,type,x,y,fields) => project.modules.push({id,type,x,y,...fields})},'F1',270,192);
-  project.wires.push({a:'G1.+24',b:'F1.1',color:live});
+  project.wires.push({a:'G1.+24',b:'F1.1',color:control});
   return project;
 }
 
@@ -269,7 +269,7 @@ function timerLesson(id) {
   for(const m of project.modules) if(m.type==='note') m.noteText=m.noteText.replace(/\bP1\b/,'E1').replace('S1 drücken','S1 oder S2 drücken');
   const s1=project.modules.find(m=>m.id==='S1');
   project.modules.push({...s1,id:'S2',y:s1.y+400,z:20});
-  project.wires.push({a:'S1.13',b:'S2.13',color:live},{a:'S1.14',b:'S2.14',color:live});
+  project.wires.push({a:'S1.13',b:'S2.13',color:control},{a:'S1.14',b:'S2.14',color:control});
   return project;
 }
 

@@ -646,8 +646,8 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	    int left = b[0], top = b[1], right = b[2], bottom = b[3];
 	    int bodyW = right - left;
 	    int bodyH = bottom - top;
-	    Color stroke = needsHighlight() ? selectColor : lightGrayColor;
-	    Color labelCol = whiteColor;
+	    Color stroke = needsHighlight() ? selectColor : FACE_LINE;
+	    Color labelCol = FACE_TEXT;
 
 	    int[] bands = new int[3];
 	    bandLayout(bodyH, bands);
@@ -726,7 +726,7 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	    g.drawRect(keyX + keyW * 8 / 100, uiInnerY, keyW * 84 / 100, escH);
 	    if (designation != null && designation.length() > 0) {
 		g.setFont(EGTStyle.pinLabelFont());
-		g.setColor(whiteColor);
+		g.setColor(FACE_TEXT);
 		g.context.save();
 		g.context.setTextAlign("center");
 		g.context.setTextBaseline("middle");
@@ -822,6 +822,9 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	}
     }
 
+    // Das Gehäuse ist immer schwarz, auch bei weißem Hintergrund. whiteColor wäre dort schwarz.
+    static final Color FACE_TEXT = new Color(238, 240, 238), FACE_LINE = new Color(150, 156, 152);
+
     void drawLcdStatus(Graphics g, int x, int y, int w, int h) {
 	int pad = Math.max(3, w * 3 / 100);
 	Color on = new Color(220, 255, 180);
@@ -897,7 +900,7 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	g.drawRect(r[0], r[1], r[2], r[3]);
 	int fs = Math.max(7, Math.min(11, r[3] * 70 / 100));
 	g.setFont(new Font("bold", 0, fs));
-	g.setColor(whiteColor);
+	g.setColor(FACE_TEXT);
 	g.context.save();
 	g.context.setTextAlign("center");
 	g.context.setTextBaseline("middle");
@@ -939,7 +942,7 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 	int labY = contactY - Math.max(3, cspc2 * 8 / 100);
 	int sideOff = Math.max(6, (int) (cspc2 * 0.16));
 
-	Color qCol = closed ? new Color(111, 207, 151) : whiteColor;
+	Color qCol = closed ? new Color(111, 207, 151) : FACE_TEXT;
 	boolean compactQ = nOut() >= 8;
 	int fsQ = compactQ ? 11 : Math.max(11, 10 * csize);
 	g.setFont(new Font("normal", 0, fsQ));
@@ -976,7 +979,7 @@ class EGTMiniSpsElm extends ChipElm implements EGTDesignatable {
 
 	g.setFont(new Font(compactQ ? "normal" : "bold", 0,
 			   compactQ ? 10 : Math.max(10, 9 * csize)));
-	g.setColor(whiteColor);
+	g.setColor(FACE_TEXT);
 	int tw1 = (int) g.context.measureText("1").getWidth();
 	int tw2 = (int) g.context.measureText("2").getWidth();
 	g.drawString("1", t1x - sideOff - tw1 / 2, labY);

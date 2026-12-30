@@ -1060,7 +1060,8 @@ public class SimulationManager {
 	    int posts = ce.getPostCount();
 	    for (j = 0; j != posts; j++) {
 		if (ce instanceof EGTLeitungElm
-			&& ((EGTLeitungElm) ce).isBendPost(j))
+			&& (((EGTLeitungElm) ce).isBendPost(j)
+			    || ((EGTLeitungElm) ce).isFreeEndPost(j)))
 		    continue;
 		Point pt = ce.getPost(j);
 		Integer g = postCountMap.get(pt);
