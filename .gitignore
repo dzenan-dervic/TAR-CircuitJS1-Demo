@@ -3,3 +3,6 @@ build/
 site/
 *.class
 *.log
+
+# Zeichenvorlagen bleiben im privaten Projekt
+docs/assets/symbole/ref/
