@@ -1061,7 +1061,7 @@ public class UIManager {
     void setLayoutLockAvailable(boolean available) {
 	layoutLockAvailable = available && !forceNoEdit;
 	if (layoutLockButton != null) {
-	    layoutLockButton.setVisible(layoutLockAvailable || workbenchLayoutAvailable);
+	    layoutLockButton.setVisible(layoutLockAvailable || workbenchLayout);
 	    updateLayoutLockButton();
 	}
     }
@@ -1090,7 +1090,8 @@ public class UIManager {
 	    workbenchLayoutUnlocked = false;
 	    mouse.cancelWorkbenchConnection();
 	}
-	layoutLockButton.setVisible(workbenchLayoutAvailable);
+	// Under power the button stays visible; the workshop page handles the click and offers build mode.
+	layoutLockButton.setVisible(true);
 	updateLayoutLockButton();
     }
 

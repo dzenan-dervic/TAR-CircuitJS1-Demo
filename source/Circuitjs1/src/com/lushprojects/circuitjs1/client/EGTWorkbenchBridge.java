@@ -3,6 +3,7 @@ package com.lushprojects.circuitjs1.client;
 import com.lushprojects.circuitjs1.client.util.Locale;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 
@@ -60,7 +61,11 @@ class EGTWorkbenchBridge {
     HashMap<String, Double> mainsSetpoint;
     HashMap<String, WireElm> wireElms;
     private RoutedWireElm highlightedWire;
-    final HashMap<String, Point> layoutOffsets = new HashMap<>();
+    // Lage der Schaltzeichen im Plan. Von Hand verschobene bleiben, wo sie sind.
+    final HashMap<String, Point> planPositions = new HashMap<>();
+    final LinkedHashSet<String> movedByHand = new LinkedHashSet<>();
+    private String planSignature = "";
+    private boolean wiredInPlan;
     final HashMap<CircuitElm, String> layoutSymbols = new HashMap<>();
     final HashMap<String, ArrayList<Point>> manualRoutes = new HashMap<>();
     final LinkedHashSet<RoutedWireElm> pendingRoutes = new LinkedHashSet<>();
@@ -825,10 +830,7 @@ class EGTWorkbenchBridge {
 		    layoutSymbols.put(element, prefix + (j - start));
 	    }
 	}
-	for (CircuitElm symbol : app.elmList) {
-	    Point offset = layoutOffsets.get(layoutSymbols.get(symbol));
-	    if (offset != null && canMoveSymbol(symbol, offset.x, offset.y)) symbol.move(offset.x, offset.y);
-	}
+	arrangePlan(wires);
 	for (String key : terminals.keySet()) {
 	    Term t = terminals.get(key);
 	    t.elm.setPoints();
@@ -838,6 +840,178 @@ class EGTWorkbenchBridge {
 	    JavaScriptObject w = getAt(wires, i);
 	    addWire(normalizeTerm(getStr(w, "a", "")), normalizeTerm(getStr(w, "b", "")));
 	}
+	ArrayList<RoutedWireElm> automatic = new ArrayList<>();
+	for (int i = 0; i < nw; i++) {
+	    JavaScriptObject w = getAt(wires, i);
+	    String key = normalizeTerm(getStr(w, "a", "")) + "|" + normalizeTerm(getStr(w, "b", ""));
+	    WireElm wire = wireElms.get(key);
+	    if (wire != null && !isManual(key)) automatic.add((RoutedWireElm) wire);
+	}
+	routeWires(automatic);
+    }
+
+    private boolean isManual(String key) {
+	ArrayList<Point> manual = manualRoutes.get(key);
+	return manual != null && wireElms.get(key) != null && ((RoutedWireElm) wireElms.get(key)).routePoints == manual;
+    }
+
+    /** Schaltzeichen samt fest verbundener Teile, die im Plan zusammen wandern. */
+    private static class PlanGroup {
+	final ArrayList<CircuitElm> parts = new ArrayList<>();
+	final ArrayList<Point> posts = new ArrayList<>();
+	String key;
+	boolean source;
+    }
+
+    private ArrayList<PlanGroup> planGroups() {
+	ArrayList<PlanGroup> groups = new ArrayList<>();
+	for (CircuitElm element : app.elmList) {
+	    if (element instanceof WireElm) continue;
+	    PlanGroup group = new PlanGroup();
+	    group.parts.add(element);
+	    group.key = layoutSymbols.get(element);
+	    group.source = element instanceof EGTGleichspannungsquelleElm || element instanceof EGTDrehstromquelleElm;
+	    groups.add(group);
+	}
+	// Nur der Linearantrieb verbindet Teile mit festen Drähten.
+	for (CircuitElm element : app.elmList) {
+	    if (!(element instanceof WireElm) || element instanceof RoutedWireElm) continue;
+	    PlanGroup first = groupAt(groups, element.getPost(0)), last = groupAt(groups, element.getPost(1));
+	    if (first == null) continue;
+	    first.parts.add(element);
+	    if (last != null && last != first) { first.parts.addAll(last.parts); groups.remove(last); }
+	}
+	for (PlanGroup group : groups) for (CircuitElm part : group.parts)
+	    if (!(part instanceof WireElm)) for (int i = 0; i < part.getPostCount(); i++) group.posts.add(part.getPost(i));
+	return groups;
+    }
+
+    private static PlanGroup groupAt(ArrayList<PlanGroup> groups, Point p) {
+	for (PlanGroup group : groups) for (CircuitElm part : group.parts)
+	    for (int i = 0; i < part.getPostCount(); i++) if (p.equals(part.getPost(i))) return group;
+	return null;
+    }
+
+    private static EGTPlanLayout.Item planItem(PlanGroup group) {
+	EGTPlanLayout.Item item = new EGTPlanLayout.Item();
+	CircuitElm main = group.parts.get(0);
+	item.x = main.x; item.y = main.y; item.source = group.source;
+	int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE, right = Integer.MIN_VALUE, bottom = Integer.MIN_VALUE;
+	for (CircuitElm part : group.parts) {
+	    Rectangle box = part.getBoundingBox();
+	    left = Math.min(left, box.x - item.x); top = Math.min(top, box.y - item.y);
+	    right = Math.max(right, box.x + box.width - item.x); bottom = Math.max(bottom, box.y + box.height - item.y);
+	}
+	if (main instanceof EGTDrehstrommotorElm) {
+	    EGTDrehstrommotorElm motor = (EGTDrehstrommotorElm) main;
+	    left = Math.min(left, motor.motorCenter.x - motor.cr - item.x); right = Math.max(right, motor.motorCenter.x + motor.cr - item.x);
+	    top = Math.min(top, motor.motorCenter.y - motor.cr - item.y); bottom = Math.max(bottom, motor.motorCenter.y + motor.cr - item.y);
+	}
+	if (main instanceof EGTKlemmenblockElm) {
+	    // Der gestrichelte Kasten steht erst nach dem ersten Zeichnen im Rahmen.
+	    EGTKlemmenblockElm block = (EGTKlemmenblockElm) main;
+	    Point one = block.at(-block.margin(), 0), two = block.at(block.length() + block.margin(), EGTKlemmenblockElm.BOX_BOTTOM);
+	    left = Math.min(left, Math.min(one.x, two.x) - item.x); right = Math.max(right, Math.max(one.x, two.x) - item.x);
+	    top = Math.min(top, Math.min(one.y, two.y) - item.y); bottom = Math.max(bottom, Math.max(one.y, two.y) - item.y);
+	}
+	item.postX = new int[group.posts.size()]; item.postY = new int[item.postX.length];
+	for (int i = 0; i < item.postX.length; i++) {
+	    item.postX[i] = group.posts.get(i).x - item.x; item.postY[i] = group.posts.get(i).y - item.y;
+	}
+	boolean titleAbove = group.source || main instanceof EGTDrehstrommotorElm;
+	boolean titleBeside = !titleAbove && !(main instanceof EGTKlemmenblockElm);
+	int lanes = item.postX.length > 5 ? 40 : 24;
+	int narrow = main instanceof EGTTasterElm ? 72 : main instanceof EGTGleichstrommotorElm ? 56 : 32;
+	item.fitBody(left, top, right, bottom, narrow);
+	item.left = Math.min(left, item.bodyLeft) - 16;
+	item.right = Math.max(right + 8, item.bodyRight + (titleBeside ? 88 : 32));
+	item.top = item.bodyTop - (titleAbove ? 56 : lanes);
+	item.bottom = item.bodyBottom + lanes;
+	return item;
+    }
+
+    /** Mehr als ein Drittel der Leitungen ist neu oder weg: Das war keine einzelne Änderung. */
+    private static boolean otherCircuit(String before, String now, int wires) {
+	ArrayList<String> old = new ArrayList<>(Arrays.asList(before.split(";")));
+	int changed = 0;
+	for (String part : now.split(";")) if (part.indexOf('|') > 0 && !old.remove(part)) changed++;
+	for (String part : old) if (part.indexOf('|') > 0) changed++;
+	return changed > 3 && changed * 3 > wires;
+    }
+
+    /** Ordnet die Schaltzeichen so an, dass die Leitungen kurz und möglichst gerade werden. */
+    private void arrangePlan(JavaScriptObject wires) {
+	ArrayList<PlanGroup> groups = planGroups();
+	ArrayList<EGTPlanLayout.Item> items = new ArrayList<>();
+	ArrayList<EGTPlanLayout.Link> links = new ArrayList<>();
+	StringBuilder signature = new StringBuilder();
+	int known = 0;
+	for (PlanGroup group : groups) {
+	    signature.append(group.key).append(';');
+	    if (planPositions.containsKey(group.key)) known++;
+	}
+	if (known * 2 < groups.size()) { planPositions.clear(); movedByHand.clear(); known = 0; }
+	LinkedHashSet<Integer> pinned = new LinkedHashSet<>();
+	for (int i = 0; i < getLen(wires); i++) {
+	    JavaScriptObject w = getAt(wires, i);
+	    String a = normalizeTerm(getStr(w, "a", "")), b = normalizeTerm(getStr(w, "b", ""));
+	    signature.append(a).append('|').append(b).append(';');
+	    Point pa = terminalPoint(a), pb = terminalPoint(b);
+	    if (pa == null || pb == null) continue;
+	    PlanGroup first = groupAt(groups, pa), last = groupAt(groups, pb);
+	    int ia = groups.indexOf(first), ib = groups.indexOf(last);
+	    if (ia < 0 || ib < 0) continue;
+	    links.add(new EGTPlanLayout.Link(ia, first.posts.indexOf(pa), ib, last.posts.indexOf(pb)));
+	    if (manualRoutes.containsKey(a + "|" + b)) { pinned.add(ia); pinned.add(ib); }
+	}
+	boolean same = known == groups.size() && planSignature.equals(signature.toString());
+	if (!same && !wiredInPlan && otherCircuit(planSignature, signature.toString(), links.size())) {
+	    // Eine andere Schaltung mit gleichen Gerätenamen bekommt einen eigenen Plan.
+	    planPositions.clear(); movedByHand.clear(); known = 0;
+	}
+	for (int i = 0; i < groups.size(); i++) {
+	    EGTPlanLayout.Item item = planItem(groups.get(i));
+	    Point position = planPositions.get(groups.get(i).key);
+	    if (position != null) {
+		item.x = position.x; item.y = position.y;
+		// Wer im Plan verdrahtet, sucht die nächste Klemme dort, wo sie eben noch war.
+		item.fixed = wiredInPlan || movedByHand.contains(groups.get(i).key) || pinned.contains(i);
+	    }
+	    items.add(item);
+	}
+	if (!same) new EGTPlanLayout(items, links).arrange(known > 0);
+	wiredInPlan = false;
+	planSignature = signature.toString();
+	planPositions.clear();
+	for (int i = 0; i < groups.size(); i++) {
+	    PlanGroup group = groups.get(i);
+	    EGTPlanLayout.Item item = items.get(i);
+	    CircuitElm main = group.parts.get(0);
+	    int dx = item.x - main.x, dy = item.y - main.y;
+	    for (CircuitElm part : group.parts) part.move(dx, dy);
+	    planPositions.put(group.key, new Point(item.x, item.y));
+	}
+    }
+
+    /** Verlegt die Leitungen gemeinsam. Liefert jene, für die kein freier Weg blieb. */
+    private ArrayList<RoutedWireElm> routeWires(ArrayList<RoutedWireElm> open) {
+	ArrayList<RoutedWireElm> blocked = new ArrayList<>();
+	if (open.isEmpty()) return blocked;
+	ArrayList<EGTPlanLayout.Item> items = new ArrayList<>();
+	for (PlanGroup group : planGroups()) items.add(planItem(group));
+	EGTPlanLayout layout = new EGTPlanLayout(items, new ArrayList<EGTPlanLayout.Link>());
+	layout.openGrid();
+	ArrayList<Point> starts = new ArrayList<>(), ends = new ArrayList<>();
+	for (RoutedWireElm wire : open) { starts.add(new Point(wire.getPost(0))); ends.add(new Point(wire.getPost(1))); }
+	for (WireElm wire : wireElms.values()) {
+	    RoutedWireElm routed = (RoutedWireElm) wire;
+	    if (!open.contains(routed) && routed.routePoints != null) layout.keep(routed.routePoints);
+	}
+	ArrayList<ArrayList<Point>> routes = layout.routeAll(starts, ends);
+	liftRoutes(open);
+	for (int i = 0; i < open.size(); i++) if (routes.get(i) != null) open.get(i).setPoints(routes.get(i));
+	for (int i = 0; i < open.size(); i++) if (routes.get(i) == null && !routeAutomatically(open.get(i))) blocked.add(open.get(i));
+	return blocked;
     }
 
     private boolean hasDriveEncoderWires(String id, JavaScriptObject wires) {
@@ -1320,12 +1494,12 @@ class EGTWorkbenchBridge {
 
     void renameLayout(String from, String to) {
         String oldPrefix = from + ":", newPrefix = to + ":";
-        for (String key : new ArrayList<String>(layoutOffsets.keySet())) {
-            if (key.startsWith(newPrefix)) layoutOffsets.remove(key);
-        }
-        for (String key : new ArrayList<String>(layoutOffsets.keySet())) {
-            if (key.startsWith(oldPrefix))
-                layoutOffsets.put(newPrefix + key.substring(oldPrefix.length()), layoutOffsets.remove(key));
+        for (String key : new ArrayList<String>(planPositions.keySet())) if (key.startsWith(newPrefix)) planPositions.remove(key);
+        for (String key : new ArrayList<String>(planPositions.keySet())) {
+            if (!key.startsWith(oldPrefix)) continue;
+            String next = newPrefix + key.substring(oldPrefix.length());
+            planPositions.put(next, planPositions.remove(key));
+            if (movedByHand.remove(key)) movedByHand.add(next);
         }
     }
 
@@ -1378,8 +1552,6 @@ class EGTWorkbenchBridge {
 	ArrayList<Point> manual = manualRoutes.get(key);
 	if (manual != null && pa.equals(manual.get(0)) && pb.equals(manual.get(manual.size() - 1)))
 	    wire.setPoints(manual);
-	else
-	    routeAutomatically(wire);
 	addElm(wire);
 	wireElms.put(key, wire);
     }
@@ -1525,13 +1697,14 @@ class EGTWorkbenchBridge {
 
     void connectTerminals(String from, String to) {
 	if (canEditWiring() && !from.equals(to) && terminals.containsKey(from) && terminals.containsKey(to))
-	    app.jsInterface.callWorkbenchConnect(from, to);
+	    { wiredInPlan = true; app.jsInterface.callWorkbenchConnect(from, to); }
     }
 
     void disconnectWire(RoutedWireElm wire) {
 	if (!canDragWire(wire)) return;
 	for (String key : wireElms.keySet()) {
 	    if (wireElms.get(key) != wire) continue;
+	    wiredInPlan = true;
 	    app.jsInterface.callWorkbenchDisconnect(key);
 	    return;
 	}
@@ -1574,9 +1747,9 @@ class EGTWorkbenchBridge {
 	    } else element.setPoints();
 	}
 	String key = layoutSymbols.get(symbol);
-	Point previous = layoutOffsets.get(key);
 	if (symbol instanceof EGTKlemmenblockElm) draggedBlock = (EGTKlemmenblockElm) symbol;
-	layoutOffsets.put(key, previous == null ? new Point(dx, dy) : new Point(previous.x + dx, previous.y + dy));
+	planPositions.put(key, new Point(symbol.x, symbol.y));
+	movedByHand.add(key);
 	return true;
     }
 
@@ -1592,18 +1765,13 @@ class EGTWorkbenchBridge {
 	    }
 	    draggedBlock = null;
 	}
-	ArrayList<RoutedWireElm> blocked = new ArrayList<>();
-	liftRoutes(pendingRoutes);
-	for (RoutedWireElm wire : pendingRoutes) if (!routeAutomatically(wire)) blocked.add(wire);
+	ArrayList<RoutedWireElm> blocked = routeWires(new ArrayList<>(pendingRoutes));
 	pendingRoutes.clear();
-	// Andere Leitungen versperren den Weg: Die eingeklemmten zuerst, danach alle übrigen neu führen.
+	// Andere Leitungen versperren den Weg: Dann alle übrigen neu führen.
 	if (!blocked.isEmpty()) {
-	    for (String key : wireElms.keySet()) {
-		RoutedWireElm wire = (RoutedWireElm) wireElms.get(key);
-		if (!manualRoutes.containsKey(key) && !blocked.contains(wire)) blocked.add(wire);
-	    }
-	    liftRoutes(blocked);
-	    for (RoutedWireElm wire : blocked) routeAutomatically(wire);
+	    ArrayList<RoutedWireElm> all = new ArrayList<>();
+	    for (String key : wireElms.keySet()) if (!isManual(key)) all.add((RoutedWireElm) wireElms.get(key));
+	    routeWires(all);
 	}
 	app.needAnalyze();
 	app.repaint();

@@ -1,12 +1,18 @@
 // Bauteile platzieren, Leitungen verbinden und die Montagefläche zeichnen.
 import {bindSideTabs} from './seitenreiter.js';
 import {relayContactSet} from './projektdatei.js';
+import {crossings, findRoute, layoutScore, lines, orderLanes, routeCost, tightLength} from './leitungsfuehrung.js?v=5';
 const TAB_HINT = '\nZum Verschieben nach oben oder unten ziehen (Tastatur: Alt+Pfeiltasten)';
+
+// Verlegearten, aus denen die ruhigste gewählt wird: Kosten je Kreuzung, Klemmen nach Ziel auffächern.
+const LAYOUT_STYLES = [{crossing: 70, fan: true}, {crossing: 70, fan: false}, {crossing: 25, fan: false}, {crossing: 0, fan: false}];
 
 export function createEditor(ctx) {
   let bound = false;
   let blockedRouteHint = '';
   const drawnWireRoutes = new WeakMap();
+  // Zuletzt verlegte Leitungen. Ohne Änderung an Geräten oder Leitungen wird nichts neu gesucht.
+  let layout = {key: '', routes: new Map(), style: LAYOUT_STYLES[0], final: true}, layoutStyle = LAYOUT_STYLES[0], layoutTimer = 0;
   let ignoreWireClickUntil = 0;
   function applySplitLayout(){
     const appEl=ctx.dom.$('#app');
@@ -1803,38 +1809,21 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(source)ctx.state.wires.forEach(w=>{if(w.a===source)neighbors.add(w.b);if(w.b===source)neighbors.add(w.a);});
     ctx.dom.board.querySelectorAll('.term').forEach(t=>{const key=t.dataset.key,attached=ctx.state.wires.find(w=>w.a===key||w.b===key);t.classList.toggle('connected',!!attached);t.classList.toggle('pending',source===key);t.classList.toggle('direct-neighbor',neighbors.has(key));t.classList.toggle('wire-target',ctx.state.wireTarget===key&&ctx.services.editor.canConnect(source,key));t.style.setProperty('--cable',ctx.services.editor.cablePaint(attached?.color||ctx.state.color));});
   }
-  // Start und Ziel bleiben im Raster, auch wenn sie am Plattenrand liegen. Sonst endet die Suche nie.
-  function routeBetween(a,b,boxes,lane){
-    if(boxes.some(r=>[a,b].some(p=>p.x>r.l&&p.x<r.r&&p.y>r.t&&p.y<r.b)))return [];
-    const xs=[...new Set([a.x,b.x,20,ctx.config.BOARD_W-20,...boxes.flatMap(r=>[r.l-lane,r.r+lane])])].filter(x=>x===a.x||x===b.x||x>=8&&x<=ctx.config.BOARD_W-8).sort((a,b)=>a-b);
-    const ys=[...new Set([a.y,b.y,20,ctx.config.BOARD_H-16,...boxes.flatMap(r=>[r.t-lane,r.b+lane])])].filter(y=>y===a.y||y===b.y||y>=8&&y<=ctx.config.BOARD_H-8).sort((a,b)=>a-b);
-    const inside=(x,y)=>boxes.some(r=>x>r.l&&x<r.r&&y>r.t&&y<r.b);
-    const blocked=(x,y,u,v)=>boxes.some(r=>x===u?x>r.l&&x<r.r&&Math.max(y,v)>r.t&&Math.min(y,v)<r.b:y>r.t&&y<r.b&&Math.max(x,u)>r.l&&Math.min(x,u)<r.r);
-    const start={i:xs.indexOf(a.x),j:ys.indexOf(a.y),dir:'',cost:0,score:0,prev:null};
-    const queue=[start],best=new Map();let end=null;
-    while(queue.length){
-      let winner=0;for(let i=1;i<queue.length;i++)if(queue[i].score<queue[winner].score)winner=i;
-      const n=queue.splice(winner,1)[0],x=xs[n.i],y=ys[n.j];
-      if(x===b.x&&y===b.y){end=n;break;}
-      for(const [di,dj,dir] of [[-1,0,'h'],[1,0,'h'],[0,-1,'v'],[0,1,'v']]){
-        const i=n.i+di,j=n.j+dj;if(i<0||j<0||i>=xs.length||j>=ys.length)continue;
-        const u=xs[i],v=ys[j];if(inside(u,v)||blocked(x,y,u,v))continue;
-        const cost=n.cost+Math.abs(x-u)+Math.abs(y-v)+(n.dir&&n.dir!==dir?18:0),key=i+','+j+','+dir;
-        if(best.has(key)&&best.get(key)<=cost)continue;best.set(key,cost);queue.push({i,j,dir,cost,score:cost+Math.abs(u-b.x)+Math.abs(v-b.y),prev:n});
-      }
-    }
-    if(!end)return [];
-    const result=[];for(let n=end;n;n=n.prev)result.unshift([xs[n.i],ys[n.j]]);return result;
-  }
+  function routeBetween(a,b,boxes,lane,laid,crossing,exact){return findRoute(a,b,boxes,lane,ctx.config.BOARD_W,ctx.config.BOARD_H,laid,crossing,exact);}
   function moduleBoxes(){
     // Die offene Dose und Markierungsrahmen dürfen Leitungen enthalten.
-    return ctx.state.modules.filter(m=>m.el&&m.el.querySelector('.face')&&m.type!=='junction'&&!(m.type==='note'&&m.noteStyle==='frame')).map(m=>({id:m.id,l:m.x-9,r:m.x+m.el.offsetWidth+9,t:m.y-5,b:m.y+m.el.offsetHeight+9}));
+    return ctx.state.modules.filter(m=>m.el&&m.el.querySelector('.face')&&m.type!=='junction'&&!(m.type==='note'&&m.noteStyle==='frame')).map(m=>({id:m.id,l:m.x-4,r:m.x+m.el.offsetWidth+4,t:m.y-5,b:m.y+m.el.offsetHeight+9}));
   }
   function jogOf(w,key){
     if(!w||!key)return 0;
     const mates=ctx.state.wires.filter(x=>x.a===key||x.b===key);
     if(mates.length<2)return 0;
-    return (mates.indexOf(w)-(mates.length-1)/2)*14;
+    if(!layoutStyle.fan)return (mates.indexOf(w)-(mates.length-1)/2)*14;
+    // Die Ausgänge einer Klemme fächern in Richtung ihrer Ziele auf, sonst kreuzen sie sich gleich am Gehäuse.
+    const own=ctx.services.editor.point(key),vertical=own?.d==='left'||own?.d==='right';
+    const target=x=>{const p=ctx.services.editor.point(x.a===key?x.b:x.a);return p?(vertical?p.y:p.x):0;};
+    const order=mates.map((x,i)=>({x,i,t:target(x)})).sort((p,q)=>p.t-q.t||p.i-q.i);
+    return (order.findIndex(entry=>entry.x===w)-(mates.length-1)/2)*14;
   }
   function exitPoint(p,jog,boxes){
     const r=boxes.find(box=>box.id===p.id),lane=18;
@@ -1875,10 +1864,11 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const winding=channel.key.split('.').at(-1);
     const order=(side===0?['U2','V2','W2']:['W2','V2','U2']).indexOf(winding);
     const sameSide=[...assignments].filter(([,chosen])=>chosen===side).map(([wire])=>wire);
-    const slot=Math.max(0,sameSide.indexOf(w));
+    // Weicht eine Leitung auf die andere Seite aus, bekommt sie dort einen eigenen Platz.
+    const slot=sameSide.includes(w)?sameSide.indexOf(w):sameSide.length,slots=Math.max(slot+1,sameSide.length);
     // The short left/right paths can share a height. The long paths cross the whole bank and get separate lanes.
     const lane=order===2?(side===0?3:2):order;
-    const stagger=sameSide.length>1?(slot/(sameSide.length-1)-.5)*.4:0;
+    const stagger=slots>1?(slot/(slots-1)-.5)*.4:0;
     const y=channel.bottom-(channel.bottom-channel.top)/3*Math.max(0,Math.min(3,lane+stagger));
     const x=p.x+(side===0?-5:5);
     const offset=22+order*15+slot*8;
@@ -1911,12 +1901,12 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const turn=lead.at(-1),start=lead.at(-2),next=route[1];
     return (turn[0]-start[0])*(next[0]-turn[0])+(turn[1]-start[1])*(next[1]-turn[1])<0;
   }
-  function routePoints(a,b,w,boxes){
+  function routePoints(a,b,w,boxes,laid,crossing,exact){
     if(ctx.services.editor.validWireRoute(w?.route,a,b,boxes))return w.route.map(p=>[...p]);
     const startOptions=leadOptions(a,b,w,w?.a,boxes),endOptions=leadOptions(b,a,w,w?.b,boxes);
     for(const start of startOptions)for(const end of endOptions){
       const [x,y]=start.at(-1),[u,v]=end.at(-1);
-      const route=ctx.services.editor.routeBetween({x,y},{x:u,y:v},boxes,18);
+      const route=ctx.services.editor.routeBetween({x,y},{x:u,y:v},boxes,18,laid,crossing,exact);
       if(!route.length||reversesLead(start,route)||reversesLead(end,[...route].reverse()))continue;
       const points=ctx.services.editor.tidyPoints([[a.x,a.y],...start.slice(0,-1),...route,...end.slice(0,-1).reverse(),[b.x,b.y]]);
       if(wireClear(points,a,b,boxes))return points;
@@ -2065,22 +2055,29 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const pad=margin==null?8:margin;
     return boxes.some(r=>horizontal?pos>r.t-pad&&pos<r.b+pad&&spanB>r.l+1&&spanA<r.r-1:pos>r.l-pad&&pos<r.r+pad&&spanB>r.t+1&&spanA<r.b-1);
   }
-  function spreadBundles(routes,boxes){
+  function spreadBundles(routes,boxes,leads=routes.map(()=>[1,1]),sorted=true){
     const originals=routes.map(points=>points.map(p=>[...p]));
-    const occupied=(pts,horizontal,pos,spanA,spanB)=>{
+    const occupied=(pts,horizontal,pos,spanA,spanB,near=8)=>{
       for(let n=1;n<pts.length-2;n++){
         const c=pts[n],d=pts[n+1];
         if(horizontal){
-          if(Math.abs(c[1]-d[1])>.5||Math.abs(c[1]-pos)>8)continue;
+          if(Math.abs(c[1]-d[1])>.5||Math.abs(c[1]-pos)>near)continue;
           if(Math.min(spanB,Math.max(c[0],d[0]))-Math.max(spanA,Math.min(c[0],d[0]))>16)return true;
-        }else if(Math.abs(c[0]-d[0])<.5&&Math.abs(c[0]-pos)<=8&&Math.min(spanB,Math.max(c[1],d[1]))-Math.max(spanA,Math.min(c[1],d[1]))>16)return true;
+        }else if(Math.abs(c[0]-d[0])<.5&&Math.abs(c[0]-pos)<=near&&Math.min(spanB,Math.max(c[1],d[1]))-Math.max(spanA,Math.min(c[1],d[1]))>16)return true;
       }
       return false;
+    };
+    // Ein verschobener Abschnitt verlängert seine Nachbarn. Auch die müssen auf der Platte und neben den Gehäusen bleiben.
+    const fitsBeside=(pts,s,horizontal,pos)=>{
+      const [first,last]=leads[s.wi];
+      if(pos<8||pos>(horizontal?ctx.config.BOARD_H:ctx.config.BOARD_W)-8)return false;
+      const cross=horizontal?1:0,along=1-cross;
+      return [[s.i,s.i-1,s.i<=first],[s.i+1,s.i+2,s.i+2>=pts.length-last]].every(([own,other,lead])=>lead||!ctx.services.editor.segmentHits(!horizontal,pts[own][along],Math.min(pos,pts[other][cross]),Math.max(pos,pts[other][cross]),boxes,0));
     };
     const run=horizontal=>{
       const segs=[];
       routes.forEach((pts,wi)=>{
-        for(let i=1;i<pts.length-2;i++){
+        for(let i=leads[wi][0];i<pts.length-1-leads[wi][1];i++){
           const a=pts[i],b=pts[i+1];
           const straight=horizontal?Math.abs(a[1]-b[1])<.5&&Math.abs(a[0]-b[0])>28:Math.abs(a[0]-b[0])<.5&&Math.abs(a[1]-b[1])>28;
           if(!straight)continue;
@@ -2104,21 +2101,32 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       groups.forEach(group=>{
         const by=new Map();
         group.forEach(s=>{if(!by.has(s.wi))by.set(s.wi,[]);by.get(s.wi).push(s);});
-        const ids=[...by.keys()].sort((a,b)=>a-b);
+        let ids=[...by.keys()].sort((a,b)=>a-b);
         if(ids.length<2)return;
+        const middle=ids.reduce((sum,wi)=>sum+by.get(wi)[0].p,0)/ids.length;
+        if(sorted)ids=orderLanes(ids,(wi,offset)=>{
+          const points=routes[wi].map(p=>[...p]),axis=horizontal?1:0;
+          by.get(wi).forEach(s=>{points[s.i][axis]=points[s.i+1][axis]=middle+offset;});
+          return points;
+        });
         const origin=ids.reduce((sum,wi)=>sum+by.get(wi)[0].p,0)/ids.length;
-        const clear=(pos,margin)=>ids.every((wi,k)=>by.get(wi).every(s=>{
-          if(ctx.services.editor.segmentHits(horizontal,pos[k],s.a,s.b,boxes,margin))return false;
-          return !routes.some((pts,other)=>other!==wi&&!ids.includes(other)&&occupied(pts,horizontal,pos[k],s.a,s.b));
+        const clear=(pos,margin,near)=>ids.every((wi,k)=>by.get(wi).every(s=>{
+          if(ctx.services.editor.segmentHits(horizontal,pos[k],s.a,s.b,boxes,margin)||!fitsBeside(routes[wi],s,horizontal,pos[k]))return false;
+          return !routes.some((pts,other)=>other!==wi&&!ids.includes(other)&&occupied(pts,horizontal,pos[k],s.a,s.b,near));
         }));
+        // Nur nebeneinanderliegende Adern brauchen eigene Bahnen. Hintereinanderliegende teilen sich eine.
+        const beside=(p,q)=>by.get(p).some(s=>by.get(q).some(t=>Math.min(s.b,t.b)-Math.max(s.a,t.a)>-12));
+        const lane=[];
+        ids.forEach((wi,k)=>{lane[k]=ids.slice(0,k).reduce((max,other,j)=>beside(wi,other)?Math.max(max,lane[j]+1):max,0);});
+        const lanes=Math.max(...lane)+1;
         let chosen=null;
         for(const margin of [8,2]){
-          for(const pitch of [12,8]){
-            const base=ids.map((_,k)=>(k-(ids.length-1)/2)*pitch);
-            for(let step=0;step<=ids.length+6&&!chosen;step++){
+          for(const pitch of [12,10]){
+            const base=lane.map(k=>(k-(lanes-1)/2)*pitch);
+            for(let step=0;step<=lanes+6&&!chosen;step++){
               for(const sign of step?[1,-1]:[0]){
                 const pos=base.map(o=>origin+o+sign*step*pitch);
-                if(clear(pos,margin)){chosen=pos;break;}
+                if(clear(pos,margin,9.5)){chosen=pos;break;}
               }
             }
             if(chosen)break;
@@ -2126,15 +2134,15 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
           if(chosen)break;
         }
         if(!chosen){
-          const used=[],axis=horizontal?1:0,pitch=10;
+          const used=[],axis=horizontal?1:0;
           ids.forEach(wi=>{
             const segs=by.get(wi);
-            const fits=pos=>segs.every(s=>!ctx.services.editor.segmentHits(horizontal,pos,s.a,s.b,boxes,2)&&!used.some(u=>Math.abs(u.p-pos)<8&&Math.min(s.b,u.b)-Math.max(s.a,u.a)>16)&&!routes.some((pts,other)=>other!==wi&&!ids.includes(other)&&occupied(pts,horizontal,pos,s.a,s.b)));
+            const fits=(pos,near)=>segs.every(s=>fitsBeside(routes[wi],s,horizontal,pos)&&!ctx.services.editor.segmentHits(horizontal,pos,s.a,s.b,boxes,1)&&!used.some(u=>Math.abs(u.p-pos)<near&&Math.min(s.b,u.b)-Math.max(s.a,u.a)>16)&&!routes.some((pts,other)=>other!==wi&&!ids.includes(other)&&occupied(pts,horizontal,pos,s.a,s.b,near)));
             let slot=null;
-            for(let step=0;step<=ids.length&&slot==null;step++){
+            for(const [pitch,near] of [[10,9.5],[5,4.5]])for(let step=0;step<=ids.length*10/pitch&&slot==null;step++){
               for(const sign of step?[1,-1]:[0]){
                 const pos=origin+sign*step*pitch;
-                if(fits(pos)){slot=pos;break;}
+                if(fits(pos,near)){slot=pos;break;}
               }
             }
             if(slot==null)return;
@@ -2181,6 +2189,77 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(drawFrame!==null)return;
     drawFrame=requestAnimationFrame(()=>{const latest=drawArgs;drawFrame=null;drawArgs=null;ctx.services.editor.draw(...latest);});
   }
+  // Kurze Leitungen zuerst. Danach sucht jede Leitung mit Kreuzungen noch einmal, weil sie nun alle anderen kennt.
+  // keep enthält Verläufe, die beim Ziehen eines Geräts stehen bleiben dürfen.
+  function layWires(entries,boxes,style,keep){
+    layoutStyle=style;
+    const placed=new Map(entries.filter(r=>r.fixed).map(r=>[r,r.fixed]));
+    if(keep)for(const r of entries){const old=keep.get(r.w);if(!r.fixed&&old?.ends===r.ends&&wireClear(old.raw,r.a,r.b,boxes))placed.set(r,old.raw.map(p=>[...p]));}
+    const distance=r=>Math.abs(r.a.x-r.b.x)+Math.abs(r.a.y-r.b.y);
+    const open=entries.filter(r=>!placed.has(r)).sort((p,q)=>distance(p)-distance(q)||p.i-q.i);
+    const laid=except=>[...placed].filter(([r,pts])=>r!==except&&pts.length).map(([,pts])=>pts);
+    const find=(r,others)=>ctx.services.editor.routePoints(r.a,r.b,r.w,boxes,lines(others),style.crossing);
+    for(const r of open)placed.set(r,find(r,laid(r)));
+    for(let pass=0;pass<2;pass++){
+      let improved=false;
+      for(const r of open){
+        const others=laid(r),now=placed.get(r);
+        if(!style.crossing||!now.length||!others.some(points=>crossings(now,points)))continue;
+        const next=find(r,others);
+        if(next.length&&routeCost(next,others,style.crossing)<routeCost(now,others,style.crossing)-1){placed.set(r,next);improved=true;}
+      }
+      if(!improved)break;
+    }
+    const raw=new Map([...placed].map(([r,pts])=>[r,pts.map(p=>[...p])]));
+    const loose=entries.filter(r=>!r.fixed&&placed.get(r).length);
+    ctx.services.editor.spreadBundles(loose.map(r=>placed.get(r)),boxes,loose.map(r=>[r.a.sideEntry?2:1,r.b.sideEntry?2:1]),style.fan||!!style.crossing);
+    const routes=new Map();
+    for(const r of entries){
+      let pts=placed.get(r);
+      if(pts.length&&!r.fixed&&!wireClear(pts,r.a,r.b,boxes))pts=raw.get(r);
+      routes.set(r.w,{ends:r.ends,raw:raw.get(r),pts:ctx.services.editor.tidyPoints(pts.map(p=>[...p]))});
+    }
+    return {routes,style};
+  }
+  // Leitungen, die noch zu dicht neben anderen liegen, suchen sich eine eigene freie Bahn.
+  function separateWires(entries,boxes,routes,crossing){
+    const line=r=>routes.get(r.w).pts,others=r=>entries.filter(o=>o!==r&&line(o).length).map(line);
+    for(let round=0;round<3;round++){
+      const tight=entries.filter(r=>!r.fixed&&line(r).length).map(r=>({r,now:tightLength(line(r),others(r))})).filter(t=>t.now).sort((p,q)=>p.now-q.now);
+      if(!tight.length)break;
+      let improved=false;
+      for(const {r} of tight){
+        const rest=others(r),now=tightLength(line(r),rest);if(!now)continue;
+        const next=ctx.services.editor.routePoints(r.a,r.b,r.w,boxes,lines(rest),crossing,true);
+        if(next.length&&tightLength(next,rest)<now-4){routes.get(r.w).pts=next;improved=true;}
+      }
+      if(!improved)break;
+    }
+  }
+  // Beim Ziehen suchen nur betroffene Leitungen neu. Kommt die Platte zur Ruhe, gewinnt die ruhigste Verlegeart.
+  function layoutWires(entries,boxes){
+    const gesture=ctx.state.gesture?.kind;
+    const plate=JSON.stringify([boxes,ctx.config.BOARD_W,ctx.config.BOARD_H]);
+    const key=plate+JSON.stringify(entries.map(r=>[r.w.a,r.w.b,r.ends,r.fixed]));
+    // Rückgängig und Laden legen gleiche Leitungen als neue Objekte an. Der Verlauf bleibt, nur die Zuordnung wechselt.
+    if(key===layout.key&&!entries.every(r=>layout.routes.has(r.w))){const old=[...layout.routes.values()];layout.routes=new Map(entries.map((r,i)=>[r.w,old[i]]));}
+    if(key===layout.key&&(layout.final||gesture))return layout.routes;
+    const quick=layout.plate!==undefined&&(gesture||key!==layout.key&&plate!==layout.plate&&entries.length===layout.routes.size&&entries.every(r=>layout.routes.has(r.w)));
+    let best;
+    if(quick)best=layWires(entries,boxes,layout.style,layout.routes);
+    else{
+      // Nur die zwei besten Entwürfe werden auf freie Bahnen verteilt, das ist der langsame Teil.
+      const rate=(next,weight)=>layoutScore([...next.routes.values()].map(r=>r.pts),weight);
+      const drafts=LAYOUT_STYLES.map(style=>layWires(entries,boxes,style)).map(next=>({next,score:rate(next,1)})).sort((p,q)=>p.score-q.score).slice(0,2);
+      for(const draft of drafts){separateWires(entries,boxes,draft.next.routes,draft.next.style.crossing||40);draft.score=rate(draft.next,4);}
+      best=drafts.sort((p,q)=>p.score-q.score)[0].next;
+    }
+    layoutStyle=best.style;
+    layout={...best,key,plate,final:!quick};
+    clearTimeout(layoutTimer);
+    if(quick)layoutTimer=setTimeout(()=>{if(!layout.final&&!ctx.state.gesture)ctx.services.editor.scheduleDraw();},180);
+    return layout.routes;
+  }
   function draw(preview,start=ctx.state.pending){
     if(drawFrame!==null){cancelAnimationFrame(drawFrame);drawFrame=null;drawArgs=null;}
     ctx.services.simulation.syncWireSelection?.();
@@ -2190,6 +2269,23 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const tag=(p,i)=>{p.dataset.wire=String(i);p.classList.toggle('wire-selected',ctx.state.wires[i]===ctx.state.selectedWire);return p;};
     const paint=(target,d,c,i)=>{target.append(tag(ctx.services.editor.path(d,'wire-shadow'),i),tag(ctx.services.editor.path(d,'wire-volt'),i));if(ctx.state.latchedFault?.trace?.wireKeys.includes(ctx.services.simulation.faultWireKey(ctx.state.wires[i])))target.append(tag(ctx.services.editor.path(d,'fault-wire'),i));target.append(tag(ctx.services.editor.path(d,'wire-line',c),i),tag(ctx.services.editor.path(d,'wire-highlight'),i));};
     const setHot=(i,on)=>document.querySelectorAll('[data-wire="'+i+'"]').forEach(el=>el.classList.toggle('hot',on));
+    // Die Trefferflächen dichter Leitungen überlappen sich. Gemeint ist immer die Leitung, die dem Zeiger am nächsten liegt.
+    const nearest=(e,own)=>{
+      const p=ctx.services.editor.localPoint(e),distance=r=>{
+        let best=Infinity;
+        for(let k=1;k<(r.pts?.length||0);k++){
+          const [ax,ay]=r.pts[k-1],[bx,by]=r.pts[k],dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((p.x-ax)*dx+(p.y-ay)*dy)/(dx*dx+dy*dy||1)));
+          best=Math.min(best,Math.hypot(p.x-ax-t*dx,p.y-ay-t*dy));
+        }
+        return best;
+      };
+      if(!own.pts||!Number.isFinite(p.x))return own;
+      let hit=own,least=distance(own)-.5;
+      for(const r of routed)if(r!==own){const d=distance(r);if(d<least){least=d;hit=r;}}
+      return hit;
+    };
+    let hotWire=-1;
+    const hover=i=>{if(hotWire===i)return;if(hotWire>=0)setHot(hotWire,false);hotWire=i;if(i>=0)setHot(i,true);};
     const boxes=ctx.services.editor.moduleBoxes();
     const routed=[];
     const blocked=[];
@@ -2198,25 +2294,28 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
       const a=ctx.services.editor.point(w.a),b=ctx.services.editor.point(w.b);if(!a||!b)return;
       if(a.id===b.id&&ctx.state.modules.some(m=>m.id===a.id&&m.type==='acmotor'))routed.push({i,w,a,b,d:ctx.services.editor.pathFor(a,b,i,w)});
       else{
-        const pts=ctx.state.gesture?.kind==='wire-route'&&ctx.state.gesture.w===w&&ctx.state.gesture.preview||ctx.services.editor.routePoints(a,b,w,boxes);
-        if(pts.length)routed.push({i,w,a,b,pts});
-        else blocked.push(w.a+' – '+w.b);
+        const preview=ctx.state.gesture?.kind==='wire-route'&&ctx.state.gesture.w===w&&ctx.state.gesture.preview;
+        const fixed=preview||(ctx.services.editor.validWireRoute(w.route,a,b,boxes)?w.route:null);
+        routed.push({i,w,a,b,fixed:fixed&&fixed.map(p=>[...p]),ends:JSON.stringify([a.x,a.y,a.d,a.sideEntry,b.x,b.y,b.d,b.sideEntry])});
       }
     });
-    ctx.services.editor.spreadBundles(routed.filter(r=>r.pts&&!r.a.sideEntry&&!r.b.sideEntry&&!ctx.services.editor.validWireRoute(r.w.route,r.a,r.b,boxes)&&!(ctx.state.gesture?.kind==='wire-route'&&ctx.state.gesture.w===r.w&&ctx.state.gesture.preview)).map(r=>r.pts),boxes);
+    const routes=layoutWires(routed.filter(r=>!r.d),boxes);
+    for(let k=routed.length-1;k>=0;k--){
+      const r=routed[k];if(r.d)continue;
+      r.pts=routes.get(r.w).pts.map(p=>[...p]);
+      if(!r.pts.length){blocked.unshift(r.w.a+' – '+r.w.b);routed.splice(k,1);}
+    }
     routed.forEach(r=>{
-      if(r.pts&&!ctx.services.editor.terminalExitClear(r.pts,r.a,r.b,boxes))r.pts=ctx.services.editor.routePoints(r.a,r.b,r.w,boxes);
-      if(r.pts)r.pts=ctx.services.editor.tidyPoints(r.pts);
       if(r.pts)drawnWireRoutes.set(r.w,r.pts.map(p=>[...p]));
       const {w,i,a,b}=r,d=r.d||ctx.services.editor.orthoPath(ctx.services.editor.tidyPoints(r.pts));paint(ctx.dom.svg,d,ctx.services.editor.cableStroke(w.color),i);
       const hitOn=target=>{
         const hit=tag(ctx.services.editor.path(d,'wire-hit'),i);
-        hit.onpointerdown=e=>{e.stopPropagation();if(r.pts)ctx.services.editor.beginWireRoute(w,r.pts,e);};
-        hit.onclick=e=>{e.stopPropagation();if(performance.now()>=ignoreWireClickUntil)ctx.services.editor.clickWire(w);};
-        hit.ondblclick=e=>{e.stopPropagation();e.preventDefault();ctx.services.editor.removeWire(ctx.state.wires.indexOf(w));};
+        hit.onpointerdown=e=>{e.stopPropagation();const t=nearest(e,r);if(t.pts)ctx.services.editor.beginWireRoute(t.w,t.pts,e);};
+        hit.onclick=e=>{e.stopPropagation();if(performance.now()>=ignoreWireClickUntil)ctx.services.editor.clickWire(nearest(e,r).w);};
+        hit.ondblclick=e=>{e.stopPropagation();e.preventDefault();ctx.services.editor.removeWire(ctx.state.wires.indexOf(nearest(e,r).w));};
         hit.setAttribute('title','Doppelklick löscht die Leitung');
-        hit.onpointerenter=()=>setHot(i,true);
-        hit.onpointerleave=e=>{const n=e.relatedTarget&&e.relatedTarget.closest&&e.relatedTarget.closest('[data-wire]');if(n&&n.dataset.wire===String(i))return;setHot(i,false);};
+        hit.onpointerenter=hit.onpointermove=e=>hover(nearest(e,r).i);
+        hit.onpointerleave=e=>{if(!e.relatedTarget?.closest?.('[data-wire]'))hover(-1);};
         target.append(hit);
       };
       hitOn(ctx.dom.svg);
@@ -2679,7 +2778,7 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const left=ctx.state.modules.length?Math.min(...ctx.state.modules.map(m=>m.x)):24,top=ctx.state.modules.length?Math.min(...ctx.state.modules.map(m=>m.y)):61;
     const right=ctx.state.modules.length?Math.max(...ctx.state.modules.map(m=>m.x+m.el.offsetWidth)):1700;
     const rails=ctx.dom.board.querySelectorAll(':scope > .rail');
-    const lastRail=rails[rails.length-1];
+    const lastRail=rails[Math.min(3,rails.length-1)]; // Leere Platte: die oberen vier Schienen reichen als Ausschnitt.
     const bottom=ctx.state.modules.length?Math.max(...ctx.state.modules.map(m=>m.y+m.el.offsetHeight)):lastRail ? lastRail.offsetTop+lastRail.offsetHeight+140 : 780;
     ctx.state.scale=Math.max(.15,Math.min(1.2,(ctx.dom.viewport.clientWidth-72)/(right-left),(ctx.dom.viewport.clientHeight-72)/(bottom-top)));
     ctx.state.camera={x:(ctx.dom.viewport.clientWidth-(right-left)*ctx.state.scale)/2-left*ctx.state.scale,y:(ctx.dom.viewport.clientHeight-(bottom-top)*ctx.state.scale)/2-top*ctx.state.scale};
@@ -2804,14 +2903,34 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     if(!e.repeat)ctx.dom.$(key==='y'||e.shiftKey?'#redo':'#undo').click();
     return true;
   }
-  function handleFrameHistory(e) {
+  function handleFrameKey(e) {
     if(e.target.closest('[role="dialog"]'))return;
+    if(e.key==='Escape')endBoardTool();
     if(handleHistoryShortcut(e))e.stopImmediatePropagation();
   }
+  // Im Betrieb bleibt der Live-Plan gesperrt. Das Schloss bietet deshalb zuerst den Wechsel in den Aufbau an.
+  function handleFrameLock(e) {
+    if(!e.target.closest('.egtLayoutLockButton-locked'))return;
+    const frame=ctx.dom.$('#circuitFrame').contentDocument;
+    ctx.services.simulation.requestElectricalEdit(()=>frame.querySelector('.egtLayoutLockButton-locked')?.click());
+  }
+  // Ohne Werkzeug gilt die normale Bedienung: Bauteile ziehen, verdrahten, freie Fläche schieben.
+  function setBoardTool(tool) {
+    ctx.services.editor.cancel();
+    ctx.state.handMode=tool==='hand';ctx.state.selectionMode=tool==='auswahl';
+    ctx.dom.$('#panTool').setAttribute('aria-pressed',String(ctx.state.handMode));
+    ctx.dom.$('#selectionTool').setAttribute('aria-pressed',String(ctx.state.selectionMode));
+    ctx.dom.viewport.classList.toggle('pan-mode',ctx.state.handMode||ctx.state.spaceHeld);
+    ctx.dom.viewport.classList.toggle('selection-mode',ctx.state.selectionMode);
+    ctx.services.editor.say(tool==='hand'?'Hand: Ansicht ziehen. Esc oder erneuter Klick beendet.'
+      :tool==='auswahl'?'Auswahl: Bauteile antippen oder ein Rechteck auf freier Fläche ziehen. Esc oder erneuter Klick beendet.'
+      :'Werkzeug beendet. Bauteile und Leitungen lassen sich wieder normal bedienen.');
+  }
+  function endBoardTool() {if(ctx.state.handMode||ctx.state.selectionMode)setBoardTool('');}
   function handleKeyDown(e) {
     if(e.isComposing||e.defaultPrevented)return;
     if(document.querySelector('dialog[open]'))return;
-    if(e.key==='Escape'){ctx.services.editor.closePalettes();ctx.services.editor.closeDevMenu();ctx.services.editor.cancel();if(!ctx.services.editor.textEditing(e))ctx.services.editor.clearPick();return;}
+    if(e.key==='Escape'){ctx.services.editor.closePalettes();ctx.services.editor.closeDevMenu();ctx.services.editor.cancel();if(!ctx.services.editor.textEditing(e)){ctx.services.editor.clearPick();endBoardTool();}return;}
     if(ctx.services.editor.textEditing(e)||document.querySelector('dialog[open]'))return;
     const modifier=e.ctrlKey||e.metaKey,key=e.key.toLowerCase(),m=ctx.state.modules.find(x=>x.id===ctx.state.selectedId);
     if(modifier&&!e.altKey){
@@ -2975,11 +3094,8 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     document.addEventListener('keydown',e=>{if(e.code==='Space'&&!ctx.services.editor.editable(e)){e.preventDefault();ctx.state.spaceHeld=true;ctx.dom.viewport.classList.add('pan-mode');}});
     document.addEventListener('keyup',e=>{if(e.code==='Space'){ctx.state.spaceHeld=false;ctx.dom.viewport.classList.toggle('pan-mode',ctx.state.handMode);}});
     window.addEventListener('blur',()=>{ctx.state.spaceHeld=false;ctx.dom.viewport.classList.toggle('pan-mode',ctx.state.handMode);});
-    ctx.dom.$('#panTool').onclick=()=>{ctx.services.editor.cancel();ctx.state.selectionMode=false;ctx.dom.$('#selectionTool').setAttribute('aria-pressed','false');ctx.dom.viewport.classList.remove('selection-mode');ctx.state.handMode=!ctx.state.handMode;ctx.dom.$('#panTool').setAttribute('aria-pressed',String(ctx.state.handMode));ctx.dom.viewport.classList.toggle('pan-mode',ctx.state.handMode||ctx.state.spaceHeld);};
-    ctx.dom.$('#selectionTool').onclick=()=>{
-    ctx.services.editor.cancel();ctx.state.selectionMode=!ctx.state.selectionMode;ctx.state.handMode=false;ctx.dom.$('#panTool').setAttribute('aria-pressed','false');ctx.dom.viewport.classList.remove('pan-mode');ctx.dom.viewport.classList.toggle('selection-mode',ctx.state.selectionMode);ctx.dom.$('#selectionTool').setAttribute('aria-pressed',String(ctx.state.selectionMode));
-    ctx.services.editor.say(ctx.state.selectionMode?'Auswahl: Bauteile antippen oder ein Rechteck auf freier Fläche ziehen.':'Auswahlwerkzeug beendet.');
-  };
+    ctx.dom.$('#panTool').onclick=()=>setBoardTool(ctx.state.handMode?'':'hand');
+    ctx.dom.$('#selectionTool').onclick=()=>setBoardTool(ctx.state.selectionMode?'':'auswahl');
     ctx.dom.$('#duplicateSelection').onclick=ctx.services.editor.duplicateSelection;
     ctx.dom.$('#deleteSelection').onclick=ctx.services.editor.deleteSelection;
     ctx.dom.$('#clearSelection').onclick=ctx.services.editor.clearSelectionAction;
@@ -3098,7 +3214,10 @@ details.innerHTML='<details class="terminal-info"><summary>Anschlüsse und Daten
     const circuitFrame=ctx.dom.$('#circuitFrame');
     // Tastaturereignisse aus CircuitJS erreichen das äußere Dokument nicht.
     circuitFrame.addEventListener('load',()=>{
-      if(circuitFrame.contentDocument)circuitFrame.contentWindow.addEventListener('keydown',handleFrameHistory,true);
+      if(circuitFrame.contentDocument){
+        circuitFrame.contentWindow.addEventListener('keydown',handleFrameKey,true);
+        circuitFrame.contentWindow.addEventListener('click',handleFrameLock,true);
+      }
     });
     ctx.dom.board.addEventListener('click',e=>{if(e.target===ctx.dom.board){ctx.services.editor.cancel();ctx.services.editor.clearPick();}});
     ctx.dom.$('#devCancel').hidden=true;

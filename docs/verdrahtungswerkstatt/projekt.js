@@ -700,8 +700,7 @@ export function createProject(ctx) {
       ctx.services.editor.fit();
       ctx.services.editor.say('Selbsthaltung geladen. Betrieb einschalten, dann S1 starten, S2 unterbrechen.');
     };
-    ctx.dom.$('#reset').onclick=()=>{replaceBoard(ctx.services.projekt.initial());ctx.services.editor.say('Grundaufbau geladen. Spannung aus — danach Betrieb.');};
-    for (const id of ['reversing','demo','reset']) {
+    for (const id of ['reversing','demo']) {
       const button = ctx.dom.$('#'+id);
       const load = button.onclick;
       button.onclick = () => requestExample(button.textContent,load);

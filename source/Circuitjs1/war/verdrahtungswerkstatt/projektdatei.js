@@ -155,7 +155,7 @@ function checkModule(module, index, problems) {
     const result = fields[name](value);
     if (result !== true) problems.push(`${place}: ${quote(name)} ${result}.`);
   }
-  for (const [axis, limit] of [['x', 6000], ['y', 3600]]) {
+  for (const [axis, limit] of [['x', 6000], ['y', 3700]]) {
     const value = typeof module[axis] === 'string' && module[axis].trim() ? Number(module[axis]) : module[axis];
     if (!Number.isFinite(Number(value ?? NaN)) || typeof value === 'string') problems.push(`${place}: Die Position ${quote(axis)} fehlt oder ist ungültig.`);
     else if (value < 0 || value > limit) problems.push(`${place}: Die Position ${quote(axis)} liegt außerhalb der Montageplatte (0 bis ${limit}).`);

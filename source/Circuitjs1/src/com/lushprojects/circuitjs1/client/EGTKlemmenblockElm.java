@@ -136,9 +136,9 @@ class EGTKlemmenblockElm extends CircuitElm implements EGTDesignatable {
 	setBbox(a.x, a.y, b.x, b.y);
     }
 
-    private int length() { return (poles - 1) * spacing; }
-    private int margin() { return Math.min(32, spacing * 2 / 5); }
-    private Point at(int along, int across) {
+    int length() { return (poles - 1) * spacing; }
+    int margin() { return Math.min(32, spacing * 2 / 5); }
+    Point at(int along, int across) {
 	return new Point(x + ux * along + vx * across, y + uy * along + vy * across);
     }
 
